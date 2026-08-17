@@ -1,6 +1,13 @@
 // components/PokemonMaps/PokemonMapModal.tsx
 import React, { useState, useRef, useEffect } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, ScrollView } from "react-native";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { WebView } from "react-native-webview";
@@ -99,6 +106,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
     setIsLoading(true);
     webViewRef.current?.reload();
   };
+  const bottomPadding = Math.max(insets.bottom || 12, 88);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
@@ -325,7 +333,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
           styles.container,
           {
             paddingTop: insets.top || 12,
-            paddingBottom: insets.bottom || 12,
+            paddingBottom: bottomPadding,
           },
         ]}
       >
@@ -471,7 +479,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
           ) : (
             <>
               {isLoading && (
-                <View style={styles.loadingOverlay}>
+                <View pointerEvents="none" style={styles.loadingOverlay}>
                   <ActivityIndicator size="large" />
                   <Text style={styles.loadingText}>
                     Loading interactive map…

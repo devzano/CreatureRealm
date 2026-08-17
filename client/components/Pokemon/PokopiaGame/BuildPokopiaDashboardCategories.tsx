@@ -59,6 +59,7 @@ export default function BuildPokopiaDashboardCategories({
     key: section.id,
     title: section.title,
     subtitle: section.subtitle,
+    preserveWhenSearching: true,
     shown:
       section.id === "dex"
         ? filteredItems.length

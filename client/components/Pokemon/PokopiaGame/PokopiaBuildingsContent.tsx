@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,6 +7,7 @@ import type { PokopiaBuildingDetail } from "@/lib/pokemon/pokopia/buildingDetail
 import type { PokopiaBuilding } from "@/lib/pokemon/pokopia/buildings";
 import BottomSheetModal from "@/components/ui/BottomSheetModal";
 import { PokopiaEmptyState, PokopiaLoadingState } from "./PokopiaContentStates";
+import PokopiaSearchInput from "./PokopiaSearchInput";
 
 type Props = {
   buildings: PokopiaBuilding[];
@@ -46,6 +47,7 @@ export default function PokopiaBuildingsContent({
 }: Props) {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [selectedBuilding, setSelectedBuilding] = useState<PokopiaBuilding | null>(null);
+  const [search, setSearch] = useState("");
   const lastBuilding = useRef<PokopiaBuilding | null>(null);
 
   const openSheet = useCallback(
@@ -66,9 +68,34 @@ export default function PokopiaBuildingsContent({
   }, [onSelectBuildingSlug, onClearSelectedBuildingDetail, onClearSelectedBuildingError]);
 
   const displayBuilding = selectedBuilding ?? lastBuilding.current;
+  const filteredBuildings = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return buildings;
+
+    return buildings.filter((building) =>
+      [
+        building.name,
+        building.slug,
+        building.description,
+        building.pokemonCountLabel,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [buildings, search]);
 
   return (
     <View className="flex-1 px-2 pt-4">
+      <View className="mb-4">
+        <PokopiaSearchInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search buildings..."
+        />
+      </View>
+
       {buildingsLoading ? (
         <PokopiaLoadingState label="Loading Pokopia buildings…" />
       ) : buildingsError ? (
@@ -81,9 +108,14 @@ export default function PokopiaBuildingsContent({
           title="No buildings to show"
           message="There are no Pokopia buildings available right now."
         />
+      ) : !filteredBuildings.length ? (
+        <PokopiaEmptyState
+          title="No buildings found"
+          message="Try a different search term."
+        />
       ) : (
         <View className="flex-row flex-wrap -mx-1">
-          {buildings.map((building) => (
+          {filteredBuildings.map((building) => (
             <View key={building.id} className="w-1/3 px-1 mb-2">
               <Pressable
                 onPress={() => openSheet(building)}

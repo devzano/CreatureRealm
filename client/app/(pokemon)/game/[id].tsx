@@ -407,7 +407,7 @@ export default function GameDexScreen() {
     );
   }
 
-  if (loading) {
+  if (loading && !isPokopia) {
     return (
       <PageWrapper
         title={game.title}
@@ -751,6 +751,7 @@ export default function GameDexScreen() {
           defaultOrder={defaultPokopiaDashboardOrder}
           onOrderChange={(order) => setPokopiaDashboardOrder("pokopia.dashboard", order)}
           topContent={<PokopiaDailyChecklist />}
+          showTopContentInSelected={false}
         />
       ) : (
         <GameDexContent

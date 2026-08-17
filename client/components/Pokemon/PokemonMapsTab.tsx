@@ -1,29 +1,28 @@
 // components/Pokemon/PokemonMapsTab.tsx
-import React, { useMemo, useRef, useState, useCallback } from "react";
+import React, { useMemo, useRef, useCallback } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import MapCard from "../MapCard";
 import { Image as ExpoImage } from "expo-image";
 import LocalIcon from "@/components/LocalIcon";
 
-import {
-  LumioseMapModal,
-  ObsidianFieldlandsMapModal,
-  CobaltCoastlandsMapModal,
-  CrimsonMirelandsMapModal,
-  AncientRetreatMapModal,
-  JubilifeVillageMapModal,
-  AlabasterIcelandsMapModal,
-  CoronetHighlandsMapModal,
-  PaldeaRegionMapModal,
-  KitakamiRegionMapModal,
-  IndigoDiskMapModal,
-  TorchlitLabyrinthMapModal,
-  ChargestoneCavernMapModal,
-  GrandUndergroundMapModal,
-} from "@/components/Pokemon/PokemonMaps";
 import AppImages from "@/constants/images";
 
 type MapGameKey = "za" | "la" | "sv" | "bdsp";
+export type PokemonMapKey =
+  | "lumiose"
+  | "obsidian"
+  | "cobalt"
+  | "crimson"
+  | "ancientRetreat"
+  | "jubilife"
+  | "alabaster"
+  | "coronet"
+  | "paldea"
+  | "kitakami"
+  | "indigoDisk"
+  | "torchlitLabyrinth"
+  | "chargestoneCavern"
+  | "grandUnderground";
 
 type MapCardConfig = React.ComponentProps<typeof MapCard> & {
   id: string;
@@ -32,27 +31,12 @@ type MapCardConfig = React.ComponentProps<typeof MapCard> & {
 
 type PokemonMapsTabProps = {
   search: string;
+  onOpenMap?: (key: PokemonMapKey) => void;
 };
 
-export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
+export default function PokemonMapsTab({ search, onOpenMap }: PokemonMapsTabProps) {
   const mapsScrollRef = useRef<ScrollView | null>(null);
   const mapGroupOffsetsRef = useRef<Record<string, number>>({});
-
-  const [showLumioseMap, setShowLumioseMap] = useState(false);
-  const [showObsidianMap, setShowObsidianMap] = useState(false);
-  const [showCobaltMap, setShowCobaltMap] = useState(false);
-  const [showCrimsonMap, setShowCrimsonMap] = useState(false);
-  const [showAncientRetreatMap, setShowAncientRetreatMap] = useState(false);
-  const [showJubilifeMap, setShowJubilifeMap] = useState(false);
-  const [showAlabasterMap, setShowAlabasterMap] = useState(false);
-  const [showCoronetMap, setShowCoronetMap] = useState(false);
-
-  const [showPaldeaMap, setShowPaldeaMap] = useState(false);
-  const [showKitakamiMap, setShowKitakamiMap] = useState(false);
-  const [showIndigoDiskMap, setShowIndigoDiskMap] = useState(false);
-  const [showTorchlitLabyrinthMap, setShowTorchlitLabyrinthMap] = useState(false);
-  const [showChargestoneCavernMap, setShowChargestoneCavernMap] = useState(false);
-  const [showGrandUndergroundMap, setShowGrandUndergroundMap] = useState(false);
 
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
@@ -62,7 +46,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "lumiose",
         gameKey: "za",
-        onPress: () => setShowLumioseMap(true),
+        onPress: () => onOpenMap?.("lumiose"),
         title: "Lumiose City – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Z-A.",
         tagLabel: "Region",
@@ -84,7 +68,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "obsidian",
         gameKey: "la",
-        onPress: () => setShowObsidianMap(true),
+        onPress: () => onOpenMap?.("obsidian"),
         title: "Obsidian Fieldlands – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Arceus.",
         tagLabel: "Region",
@@ -104,7 +88,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "cobalt",
         gameKey: "la",
-        onPress: () => setShowCobaltMap(true),
+        onPress: () => onOpenMap?.("cobalt"),
         title: "Cobalt Coastlands – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Arceus.",
         tagLabel: "Region",
@@ -124,7 +108,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "crimson",
         gameKey: "la",
-        onPress: () => setShowCrimsonMap(true),
+        onPress: () => onOpenMap?.("crimson"),
         title: "Crimson Mirelands – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Arceus.",
         tagLabel: "Region",
@@ -144,7 +128,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "coronet",
         gameKey: "la",
-        onPress: () => setShowCoronetMap(true),
+        onPress: () => onOpenMap?.("coronet"),
         title: "Coronet Highlands – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Arceus.",
         tagLabel: "Region",
@@ -164,7 +148,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "alabaster",
         gameKey: "la",
-        onPress: () => setShowAlabasterMap(true),
+        onPress: () => onOpenMap?.("alabaster"),
         title: "Alabaster Icelands – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Arceus.",
         tagLabel: "Region",
@@ -184,7 +168,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "jubilife",
         gameKey: "la",
-        onPress: () => setShowJubilifeMap(true),
+        onPress: () => onOpenMap?.("jubilife"),
         title: "Jubilife Village – Interactive Map",
         subtitle: "Full-screen web map for Pokémon Legends: Arceus.",
         tagLabel: "Hub",
@@ -206,7 +190,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "paldea-region",
         gameKey: "sv",
-        onPress: () => setShowPaldeaMap(true),
+        onPress: () => onOpenMap?.("paldea"),
         title: "Paldea Region – Interactive Map",
         subtitle: "Pokémon Scarlet & Violet",
         tagLabel: "Region",
@@ -228,7 +212,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "kitakami-region",
         gameKey: "sv",
-        onPress: () => setShowKitakamiMap(true),
+        onPress: () => onOpenMap?.("kitakami"),
         title: "Kitakami Region – Interactive Map",
         subtitle: "The Teal Mask DLC • Pokémon Scarlet & Violet",
         tagLabel: "Region",
@@ -250,7 +234,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "indigo-disk",
         gameKey: "sv",
-        onPress: () => setShowIndigoDiskMap(true),
+        onPress: () => onOpenMap?.("indigoDisk"),
         title: "Blueberry Academy Region – Interactive Map",
         subtitle: "The Indigo Disk DLC • Pokémon Scarlet & Violet",
         tagLabel: "Region",
@@ -272,7 +256,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "torchlit-labyrinth",
         gameKey: "sv",
-        onPress: () => setShowTorchlitLabyrinthMap(true),
+        onPress: () => onOpenMap?.("torchlitLabyrinth"),
         title: "Torchlit Labyrinth – Interactive Map",
         subtitle: "Pokémon Scarlet & Violet",
         tagLabel: "Area",
@@ -292,7 +276,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "chargestone-cavern",
         gameKey: "sv",
-        onPress: () => setShowChargestoneCavernMap(true),
+        onPress: () => onOpenMap?.("chargestoneCavern"),
         title: "Chargestone Cavern – Interactive Map",
         subtitle: "Pokémon Scarlet & Violet",
         tagLabel: "Area",
@@ -314,7 +298,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
       {
         id: "grand-underground",
         gameKey: "bdsp",
-        onPress: () => setShowGrandUndergroundMap(true),
+        onPress: () => onOpenMap?.("grandUnderground"),
         title: "Grand Underground – Interactive Map",
         subtitle: "Pokémon Brilliant Diamond & Shining Pearl",
         tagLabel: "Region",
@@ -332,7 +316,7 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
         badgeTextClass: "text-pink-200",
       },
     ],
-    []
+    [onOpenMap]
   );
 
   const filteredMapCards = useMemo(() => {
@@ -506,21 +490,6 @@ export default function PokemonMapsTab({ search }: PokemonMapsTabProps) {
           </View>
         )}
       </View>
-
-      <LumioseMapModal visible={showLumioseMap} onClose={() => setShowLumioseMap(false)} />
-      <ObsidianFieldlandsMapModal visible={showObsidianMap} onClose={() => setShowObsidianMap(false)} />
-      <CobaltCoastlandsMapModal visible={showCobaltMap} onClose={() => setShowCobaltMap(false)} />
-      <CrimsonMirelandsMapModal visible={showCrimsonMap} onClose={() => setShowCrimsonMap(false)} />
-      <CoronetHighlandsMapModal visible={showCoronetMap} onClose={() => setShowCoronetMap(false)} />
-      <AlabasterIcelandsMapModal visible={showAlabasterMap} onClose={() => setShowAlabasterMap(false)} />
-      <JubilifeVillageMapModal visible={showJubilifeMap} onClose={() => setShowJubilifeMap(false)} />
-      <AncientRetreatMapModal visible={showAncientRetreatMap} onClose={() => setShowAncientRetreatMap(false)} />
-      <PaldeaRegionMapModal visible={showPaldeaMap} onClose={() => setShowPaldeaMap(false)} />
-      <KitakamiRegionMapModal visible={showKitakamiMap} onClose={() => setShowKitakamiMap(false)} />
-      <IndigoDiskMapModal visible={showIndigoDiskMap} onClose={() => setShowIndigoDiskMap(false)} />
-      <TorchlitLabyrinthMapModal visible={showTorchlitLabyrinthMap} onClose={() => setShowTorchlitLabyrinthMap(false)} />
-      <ChargestoneCavernMapModal visible={showChargestoneCavernMap} onClose={() => setShowChargestoneCavernMap(false)} />
-      <GrandUndergroundMapModal visible={showGrandUndergroundMap} onClose={() => setShowGrandUndergroundMap(false)} />
     </>
   );
 }

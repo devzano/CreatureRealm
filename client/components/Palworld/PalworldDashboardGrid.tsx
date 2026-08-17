@@ -22,6 +22,8 @@ export type DashboardCategory<K extends string> = {
   isLoaded?: boolean;
   error?: string | null;
   onRetry?: (() => void) | null;
+  onOpen?: (() => void) | null;
+  preserveWhenSearching?: boolean;
   render: (items: any[], ctx: DashboardRenderCtx) => React.ReactNode;
 };
 
@@ -69,12 +71,18 @@ export type PalworldDashboardGridProps<K extends string> = {
   categories: DashboardCategory<K>[];
   isLoading?: boolean;
   loadingLabel?: string;
+  showLoadingIndicators?: boolean;
+  showSelectedLoadingIndicators?: boolean;
+  hideUnloadedCounts?: boolean;
+  cardActionLabel?: string;
+  summaryLabel?: string;
   reorderEnabled?: boolean;
   order?: K[];
   onOrderChange?: (order: K[]) => void;
   defaultOrder?: K[];
   previewMax?: number;
   topContent?: React.ReactNode;
+  showTopContentInSelected?: boolean;
 };
 
 export default function PalworldDashboardGrid<K extends string>(props: PalworldDashboardGridProps<K>) {
@@ -85,12 +93,18 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
     categories,
     isLoading = false,
     loadingLabel = "Loading…",
+    showLoadingIndicators = true,
+    showSelectedLoadingIndicators = showLoadingIndicators,
+    hideUnloadedCounts = false,
+    cardActionLabel = "Tap To Open",
+    summaryLabel,
     reorderEnabled = false,
     order,
     onOrderChange,
     defaultOrder,
     previewMax = 3,
     topContent,
+    showTopContentInSelected = true,
   } = props;
 
   const normalizedSearch = (search ?? "").trim().toLowerCase();
@@ -178,7 +192,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
   const visibleCards = useMemo(() => {
     const base = orderedCategories;
     if (!normalizedSearch) return base;
-    return base.filter((c) => c.shown > 0 || !!c.isLoading || !!c.error);
+    return base.filter((c) => c.shown > 0 || !!c.isLoading || !!c.error || (!!c.preserveWhenSearching && !c.isLoaded));
   }, [orderedCategories, normalizedSearch]);
 
   const handlePillPress = useCallback(
@@ -194,14 +208,15 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
   );
 
   const renderCategoryHeader = useCallback(
-    (title: string, subtitle: string, shown: number, total: number) => (
+    (title: string, subtitle: string, shown: number, total: number, showCounts: boolean = true) => (
       <View className="px-4 mt-4 mb-2">
         <View className="flex-row items-center">
           <View className="w-1.5 h-5 rounded-full mr-2 bg-white/10" />
           <View className="flex-1">
             <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">{title}</Text>
             <Text className="text-[11px] text-white/45 mt-0.5">
-              {subtitle} • {shown} / {total}
+              {subtitle}
+              {showCounts ? ` • ${shown} / ${total}` : ""}
             </Text>
           </View>
 
@@ -236,11 +251,12 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
     const isCategoryLoading = !!cat.isLoading;
     const hasCategoryError = !!cat.error;
     const hasExistingItems = cat.total > 0 || cat.items.length > 0;
+    const shouldDelegateEmptyState = !!cat.preserveWhenSearching;
 
     return (
       <View>
-        {topContent ? <View className="px-4 pt-4">{topContent}</View> : null}
-        {renderCategoryHeader(cat.title, cat.subtitle, cat.shown, cat.total)}
+        {topContent && showTopContentInSelected ? <View className="px-4 pt-4">{topContent}</View> : null}
+        {renderCategoryHeader(cat.title, cat.subtitle, cat.shown, cat.total, !(hideUnloadedCounts && !cat.isLoaded))}
         {hasCategoryError && isEmpty && !isCategoryLoading ? (
           <View className="px-4">
             <EmptyState
@@ -250,11 +266,13 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
               onAction={cat.onRetry ?? undefined}
             />
           </View>
-        ) : isEmpty && isCategoryLoading ? (
-          <View className="px-4">
-            <LoadingState label={cat.total > 0 ? "Refreshing category…" : loadingLabel} />
-          </View>
-        ) : isEmpty ? (
+        ) : isEmpty && isCategoryLoading && !shouldDelegateEmptyState ? (
+          showSelectedLoadingIndicators ? (
+            <View className="px-4">
+              <LoadingState label={cat.total > 0 ? "Refreshing category…" : loadingLabel} />
+            </View>
+          ) : null
+        ) : isEmpty && !shouldDelegateEmptyState ? (
           <View className="px-4">
             <EmptyState
               title={`No ${cat.title.toLowerCase()} found`}
@@ -263,7 +281,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
           </View>
         ) : (
           <>
-            {(isCategoryLoading || hasCategoryError) && hasExistingItems ? (
+            {((isCategoryLoading && showSelectedLoadingIndicators) || hasCategoryError) && hasExistingItems ? (
               <View className="px-4 mb-3">
                 <InlineCategoryStatus
                   isLoading={isCategoryLoading}
@@ -279,7 +297,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
         <View className="h-10" />
       </View>
     );
-  }, [orderedCategories, selected, normalizedSearch, renderCategoryHeader, renderCtx, loadingLabel, topContent]);
+  }, [orderedCategories, selected, normalizedSearch, renderCategoryHeader, renderCtx, loadingLabel, topContent, showTopContentInSelected, showSelectedLoadingIndicators, hideUnloadedCounts]);
 
   const canOpenReorder = reorderEnabled && selected === "all";
 
@@ -333,8 +351,14 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
           <View className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2">
             <View className="flex-row items-center justify-between">
               <Text className="text-[11px] text-white/60">
-                Showing <Text className="text-white/85 font-semibold">{totalShown}</Text> /{" "}
-                <Text className="text-white/75">{totalAll}</Text> items
+                {summaryLabel ? (
+                  summaryLabel
+                ) : (
+                  <>
+                    Showing <Text className="text-white/85 font-semibold">{totalShown}</Text> /{" "}
+                    <Text className="text-white/75">{totalAll}</Text> items
+                  </>
+                )}
               </Text>
 
               {reorderEnabled && (
@@ -358,7 +382,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
                 Search: “{(search ?? "").trim()}”
               </Text>
             )}
-            {isLoading && (
+            {isLoading && showLoadingIndicators && (
               <View className="mt-2 flex-row items-center">
                 <ActivityIndicator size="small" />
                 <Text className="text-[11px] text-white/55 ml-2">{loadingLabel}</Text>
@@ -367,9 +391,25 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
 
             <View className="mt-2">
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                <Pill label="Dashboard" count={totalShown} active={selected === "all"} onPress={() => handlePillPress("all")} />
+                <Pill
+                  label="Dashboard"
+                  count={totalShown}
+                  active={selected === "all"}
+                  onPress={() => handlePillPress("all")}
+                  showCount={!hideUnloadedCounts}
+                />
                 {orderedCategories.map((c) => (
-                  <Pill key={String(c.key)} label={c.title} count={c.shown} active={selected === c.key} onPress={() => handlePillPress(c.key)} />
+                  <Pill
+                    key={String(c.key)}
+                    label={c.title}
+                    count={c.shown}
+                    active={selected === c.key}
+                    showCount={!(hideUnloadedCounts && !c.isLoaded)}
+                    onPress={() => {
+                      c.onOpen?.();
+                      handlePillPress(c.key);
+                    }}
+                  />
                 ))}
               </ScrollView>
             </View>
@@ -420,7 +460,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
           <View>{renderSingleCategory()}</View>
         ) : (
           <View className="px-4 pt-4">
-            {visibleCards.length === 0 && isLoading ? (
+            {visibleCards.length === 0 && isLoading && showLoadingIndicators ? (
               <LoadingState label={loadingLabel} />
             ) : visibleCards.length === 0 ? (
               <EmptyState title="No results" subtitle={normalizedSearch ? "Try a different search." : "No items available."} />
@@ -436,7 +476,10 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
                     return (
                       <Pressable
                         key={String(c.key)}
-                        onPress={() => beginNav(c.key)}
+                        onPress={() => {
+                          c.onOpen?.();
+                          beginNav(c.key);
+                        }}
                         className="rounded-3xl border border-white/10 bg-white/[0.03] active:opacity-90"
                         style={{ width: "48%" }}
                       >
@@ -449,9 +492,12 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
                           moreCount={c.shown - previewMax}
                           isLoading={c.isLoading ?? (isLoading && c.shown === 0 && c.total === 0)}
                           isLoaded={c.isLoaded}
+                          showCount={!(hideUnloadedCounts && !c.isLoaded)}
+                          showLoadingIndicator={showLoadingIndicators}
                           error={c.error}
                           onRetry={c.onRetry ?? undefined}
                           loadingLabel={c.total > 0 ? "Refreshing…" : loadingLabel}
+                          actionLabel={cardActionLabel}
                         />
                       </Pressable>
                     );
@@ -566,9 +612,12 @@ function DashboardCard(props: {
   moreCount: number;
   isLoading?: boolean;
   isLoaded?: boolean;
+  showCount?: boolean;
+  showLoadingIndicator?: boolean;
   error?: string | null;
   onRetry?: () => void;
   loadingLabel?: string;
+  actionLabel?: string;
 }) {
   const {
     title,
@@ -578,18 +627,23 @@ function DashboardCard(props: {
     hasMore,
     moreCount,
     isLoading = false,
+    showCount = true,
+    showLoadingIndicator = true,
     error = null,
     onRetry,
     loadingLabel = "Loading…",
+    actionLabel = "Tap To Open",
   } = props;
 
   return (
     <View className="p-3">
       <View className="flex-row items-center justify-between">
         <Text className="text-[12px] text-white/85 font-semibold">{title}</Text>
-        <View className="px-2 py-1 rounded-full border border-white/10 bg-white/[0.04]">
-          <Text className="text-[10px] text-white/60">{shown}</Text>
-        </View>
+        {showCount ? (
+          <View className="px-2 py-1 rounded-full border border-white/10 bg-white/[0.04]">
+            <Text className="text-[10px] text-white/60">{shown}</Text>
+          </View>
+        ) : null}
       </View>
 
       <Text className="text-[11px] text-white/45 mt-0.5" numberOfLines={1}>
@@ -597,7 +651,7 @@ function DashboardCard(props: {
       </Text>
 
       <View className="mt-3">
-        {topNames.length === 0 && isLoading ? (
+        {topNames.length === 0 && isLoading && showLoadingIndicator ? (
           <View className="flex-row items-center">
             <ActivityIndicator size="small" />
             <Text className="text-[11px] text-white/45 ml-2">{loadingLabel}</Text>
@@ -620,7 +674,7 @@ function DashboardCard(props: {
         )}
       </View>
 
-      {topNames.length > 0 && isLoading ? (
+      {topNames.length > 0 && isLoading && showLoadingIndicator ? (
         <View className="mt-3 flex-row items-center">
           <ActivityIndicator size="small" />
           <Text className="text-[11px] text-white/45 ml-2">{loadingLabel}</Text>
@@ -643,7 +697,7 @@ function DashboardCard(props: {
 
       <View className="mt-3">
         <View className="rounded-2xl border border-white/10 bg-white/[0.04] px-2.5 py-2">
-          <Text className="text-[11px] text-white/70">Open {title}</Text>
+          <Text className="text-[11px] text-white/70">{actionLabel}</Text>
         </View>
       </View>
     </View>
@@ -692,8 +746,8 @@ function InlineCategoryStatus(props: {
   );
 }
 
-function Pill(props: { label: string; count: number; active: boolean; onPress: () => void }) {
-  const { label, count, active, onPress } = props;
+function Pill(props: { label: string; count: number; active: boolean; onPress: () => void; showCount?: boolean }) {
+  const { label, count, active, onPress, showCount = true } = props;
   return (
     <Pressable
       onPress={onPress}
@@ -703,7 +757,8 @@ function Pill(props: { label: string; count: number; active: boolean; onPress: (
       ].join(" ")}
     >
       <Text className={["text-[11px]", active ? "text-white/85 font-semibold" : "text-white/60"].join(" ")}>
-        {label} <Text className="text-white/35">({count})</Text>
+        {label}
+        {showCount ? <Text className="text-white/35"> ({count})</Text> : null}
       </Text>
     </Pressable>
   );

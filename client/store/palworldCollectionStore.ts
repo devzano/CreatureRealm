@@ -18,6 +18,7 @@ export type PalworldCollectionEntry = {
   luckyHuntMethod: HuntMethod;
 
   notes?: string;
+  passiveSkillNames?: string[];
 };
 
 type Team = {
@@ -52,6 +53,11 @@ type PalworldCollectionState = {
   // notes
   setNotes: (dexId: string, notes: string) => void;
 
+  // pal build tracking
+  setPassiveSkillNames: (dexId: string, names: string[]) => void;
+  togglePassiveSkillName: (dexId: string, name: string) => void;
+  clearPassiveSkillNames: (dexId: string) => void;
+
   // teams
   createTeam: (team: Omit<Team, "memberIds">) => string;
   addToTeam: (teamId: string, dexId: string) => void;
@@ -71,6 +77,7 @@ const defaultEntry: PalworldCollectionEntry = {
   luckyHuntCount: 0,
   luckyHuntMethod: "none",
   notes: "",
+  passiveSkillNames: [],
 };
 
 function makeKey(dexId: string): string {
@@ -87,12 +94,32 @@ function isEntryMeaningfullyEmpty(entry: PalworldCollectionEntry): boolean {
     !entry.mission &&
     !(entry.luckyHuntCount > 0) &&
     entry.luckyHuntMethod === "none" &&
-    !String(entry.notes ?? "").trim();
+    !String(entry.notes ?? "").trim() &&
+    !(entry.passiveSkillNames?.length);
 }
 
 let teamCounter = 1;
 
-const STORE_VERSION = 5;
+const STORE_VERSION = 6;
+
+function normalizePassiveSkillNames(names: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const raw of names) {
+    const name = String(raw ?? "").trim();
+    if (!name) continue;
+
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+
+    if (out.length >= 4) break;
+  }
+
+  return out;
+}
 
 export const usePalworldCollectionStore = create<PalworldCollectionState>()(
   persist(
@@ -295,6 +322,69 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
           };
         }),
 
+      setPassiveSkillNames: (dexId, names) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          if (!key) return state;
+
+          const prev = state.entries[key] ?? defaultEntry;
+          const nextEntry = {
+            ...defaultEntry,
+            ...prev,
+            passiveSkillNames: normalizePassiveSkillNames(names),
+          };
+
+          const nextEntries = { ...state.entries };
+          if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[key];
+          else nextEntries[key] = nextEntry;
+
+          return { entries: nextEntries };
+        }),
+
+      togglePassiveSkillName: (dexId, name) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          const cleanName = String(name ?? "").trim();
+          if (!key || !cleanName) return state;
+
+          const prev = state.entries[key] ?? defaultEntry;
+          const current = normalizePassiveSkillNames(prev.passiveSkillNames ?? []);
+          const nextNames = current.some((n) => n.toLowerCase() === cleanName.toLowerCase())
+            ? current.filter((n) => n.toLowerCase() !== cleanName.toLowerCase())
+            : normalizePassiveSkillNames([...current, cleanName]);
+
+          const nextEntry = {
+            ...defaultEntry,
+            ...prev,
+            passiveSkillNames: nextNames,
+          };
+
+          const nextEntries = { ...state.entries };
+          if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[key];
+          else nextEntries[key] = nextEntry;
+
+          return { entries: nextEntries };
+        }),
+
+      clearPassiveSkillNames: (dexId) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          if (!key) return state;
+
+          const prev = state.entries[key] ?? defaultEntry;
+          const nextEntry = {
+            ...defaultEntry,
+            ...prev,
+            passiveSkillNames: [],
+          };
+
+          const nextEntries = { ...state.entries };
+          if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[key];
+          else nextEntries[key] = nextEntry;
+
+          return { entries: nextEntries };
+        }),
+
       createTeam: ({ id, name }) => {
         const teamId = id || `pal-team-${teamCounter++}`;
 
@@ -459,6 +549,31 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
               ...defaultEntry,
               ...e,
               base: typeof e.base === "boolean" ? e.base : false,
+            };
+          }
+
+          return {
+            ...prev,
+            entries: nextEntries,
+          };
+        }
+
+        if (version < 6) {
+          const prev = persistedState as any;
+          const prevEntries: Record<string, any> = { ...(prev.entries ?? {}) };
+          const nextEntries: Record<string, any> = {};
+
+          for (const rawKey of Object.keys(prevEntries)) {
+            const k = String(rawKey ?? "").trim();
+            if (!k) continue;
+
+            const e = prevEntries[rawKey] ?? {};
+            nextEntries[k] = {
+              ...defaultEntry,
+              ...e,
+              passiveSkillNames: Array.isArray(e.passiveSkillNames)
+                ? normalizePassiveSkillNames(e.passiveSkillNames)
+                : [],
             };
           }
 

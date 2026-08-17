@@ -8,6 +8,7 @@ import { POKOPIA_COLORS } from "./config";
 import type { PokopiaHabitatDetail } from "@/lib/pokemon/pokopia/habitatDetail";
 import type { PokopiaHabitat } from "@/lib/pokemon/pokopia/habitats";
 import { PokopiaEmptyState, PokopiaLoadingState } from "./PokopiaContentStates";
+import PokopiaSearchInput from "./PokopiaSearchInput";
 
 type Props = {
   habitats: PokopiaHabitat[];
@@ -39,6 +40,7 @@ export default function PokopiaHabitatsContent({
   onClearHabitat,
 }: Props) {
   const [sheetVisible, setSheetVisible] = useState(false);
+  const [search, setSearch] = useState("");
   const lastHabitat = useRef<PokopiaHabitat | null>(null);
 
   const openSheet = useCallback(
@@ -57,13 +59,33 @@ export default function PokopiaHabitatsContent({
 
   const displayHabitat = selectedHabitat ?? lastHabitat.current;
 
+  const filteredHabitats = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return habitats;
+
+    return habitats.filter((habitat) =>
+      [
+        habitat.name,
+        habitat.groupLabel,
+        habitat.groupSlug,
+        habitat.event,
+        `habitat ${habitat.number}`,
+        ...habitat.pokemon.map((pokemon) => pokemon.name),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [habitats, search]);
+
   const groupedHabitats = useMemo(
     () =>
       ["Habitats", "Event Habitats"].map((groupLabel) => ({
         groupLabel,
-        items: habitats.filter((habitat) => habitat.groupLabel === groupLabel),
+        items: filteredHabitats.filter((habitat) => habitat.groupLabel === groupLabel),
       })),
-    [habitats]
+    [filteredHabitats]
   );
 
   const isHabitatComplete = useCallback(
@@ -83,6 +105,14 @@ export default function PokopiaHabitatsContent({
 
   return (
     <View className="flex-1 px-2 pt-4">
+      <View className="mb-4">
+        <PokopiaSearchInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search habitats or Pokemon..."
+        />
+      </View>
+
       {habitatsLoading ? (
         <PokopiaLoadingState label="Loading Pokopia habitats…" />
       ) : habitatsError ? (
@@ -90,10 +120,15 @@ export default function PokopiaHabitatsContent({
           <Text className="text-sm font-semibold text-rose-200">Habitats unavailable</Text>
           <Text className="mt-1 text-[12px] leading-5 text-rose-100/90">{habitatsError}</Text>
         </View>
-      ) : !groupedHabitats.some(({ items }) => items.length) ? (
+      ) : !habitats.length ? (
         <PokopiaEmptyState
           title="No habitats to show"
           message="There are no Pokopia habitats available right now."
+        />
+      ) : !groupedHabitats.some(({ items }) => items.length) ? (
+        <PokopiaEmptyState
+          title="No habitats found"
+          message="Try a different habitat, event, or Pokemon name."
         />
       ) : (
         groupedHabitats.map(({ groupLabel, items }) => {

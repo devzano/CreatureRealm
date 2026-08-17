@@ -194,6 +194,12 @@ export default function PokopiaThemesContent({
   const filteredFavorites = filteredEntries.filter((entry) => entry.kind === "favorite");
   const filteredEffects = filteredEntries.filter((entry) => entry.kind === "effect");
   const filteredFlavors = filteredEntries.filter((entry) => entry.kind === "flavor");
+  const normalizedThemeSearch = search.trim().toLowerCase();
+  const shouldShowFoodEffect =
+    !!foodEffect &&
+    (!normalizedThemeSearch ||
+      `${foodEffect.label} ${foodEffect.count} items food flavors`.toLowerCase().includes(normalizedThemeSearch) ||
+      filteredFlavors.length > 0);
 
   const selectedFavorite = useMemo(
     () => POKOPIA_FAVORITES.find((favorite) => favorite.slug === selectedFavoriteSlug) ?? null,
@@ -457,7 +463,7 @@ export default function PokopiaThemesContent({
           <Text className="text-sm font-semibold text-rose-200">Filters unavailable</Text>
           <Text className="mt-1 text-[12px] leading-5 text-rose-100/90">{foodError}</Text>
         </View>
-      ) : !filteredEntries.length ? (
+      ) : !filteredEntries.length && !shouldShowFoodEffect ? (
         <PokopiaEmptyState
           title="No themes to show"
           message="Try a different search term."
@@ -490,7 +496,7 @@ export default function PokopiaThemesContent({
             </View>
           ) : null}
 
-          {foodEffect ? (
+          {shouldShowFoodEffect && foodEffect ? (
             <View className="mb-3">
               <View className="px-1 mb-2">
                 <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">

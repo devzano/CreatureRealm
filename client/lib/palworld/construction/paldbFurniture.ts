@@ -452,7 +452,7 @@ async function parseCardListPageChunked(html: string): Promise<FurnitureIndexIte
     const parsed = parseCardListPage(block);
     if (parsed.length) out.push(...parsed);
 
-    if (index > 0 && index % 12 === 0) {
+    if (index > 0 && index % 4 === 0) {
       await yieldToUI();
     }
   }

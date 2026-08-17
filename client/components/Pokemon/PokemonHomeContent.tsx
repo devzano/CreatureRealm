@@ -10,7 +10,8 @@ import PokemonNationalDex, { type DexViewMode } from "@/components/Pokemon/Pokem
 import { games } from "@/lib/pokemon/gameFilters";
 import LiquidGlass from "../ui/LiquidGlass";
 
-import PokemonMapsTab from "@/components/Pokemon/PokemonMapsTab";
+import PokemonMapsTab, { type PokemonMapKey } from "@/components/Pokemon/PokemonMapsTab";
+import PokemonMapsOverlay from "@/components/Pokemon/PokemonMapsOverlay";
 import AppImages from "@/constants/images";
 
 type PokemonHomeContentProps = {
@@ -46,6 +47,7 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("dex");
   const [search, setSearch] = useState("");
+  const [selectedMap, setSelectedMap] = useState<PokemonMapKey | null>(null);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -140,7 +142,8 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
   };
 
   return (
-    <PageWrapper
+    <>
+      <PageWrapper
       hideBackButton
       title={pageTitle}
       subtitle={pageSubtitle}
@@ -224,7 +227,7 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
         </View>
       </View>
 
-      {activeTab === "maps" && <PokemonMapsTab search={search} />}
+      {activeTab === "maps" && <PokemonMapsTab search={search} onOpenMap={setSelectedMap} />}
 
       {activeTab === "games" && (
         <View className="flex-1" style={{ position: "relative" }}>
@@ -538,7 +541,13 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
           <PokemonNationalDex search={search} from={undefined} to={undefined} viewMode={NATIONAL_VIEW_MODE} />
         </View>
       )}
-    </PageWrapper>
+      </PageWrapper>
+
+      <PokemonMapsOverlay
+        selectedMap={selectedMap}
+        onClose={() => setSelectedMap(null)}
+      />
+    </>
   );
 };
 

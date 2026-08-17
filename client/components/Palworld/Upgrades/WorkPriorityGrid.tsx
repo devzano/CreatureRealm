@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
 import { Text, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 import RemoteIcon from "@/components/Palworld/RemoteIcon";
-import { clamp, safeText } from "@/components/Palworld/Construction/palGridKit";
+import { clamp } from "@/components/Palworld/Construction/palGridKit";
 import type { WorkPriorityItem } from "@/lib/palworld/upgrades/paldbWorkPriority";
 
 type WorkPriorityGridProps = {
@@ -36,46 +37,42 @@ export default function WorkPriorityGrid({
 
   return (
     <View className="px-4">
-      <View className="flex-row flex-wrap -mx-2">
+      <View className="flex-row flex-wrap -mx-1">
         {rows.map((item) => {
           const borderColor = accentColor(item.priority);
 
           return (
-            <View key={item.id} className="px-2 mb-4" style={{ width: `${100 / cols}%` as any }}>
+            <View key={item.id} className="px-1 mb-2.5" style={{ width: `${100 / cols}%` as any }}>
               <View
-                className="rounded-3xl bg-white/[0.03] px-4 py-4 border"
-                style={{ minHeight: 144, borderColor }}
+                className="rounded-2xl bg-white/[0.03] px-2.5 py-2 border"
+                style={{ minHeight: 70, borderColor }}
               >
-                <View className="flex-row items-start justify-between">
-                  <View className="flex-row items-center flex-1 pr-3">
-                    <RemoteIcon
-                      uri={item.iconUrl ?? null}
-                      size={22}
-                      roundedClassName="rounded-lg"
-                      placeholderClassName="bg-white/5 border border-white/10"
-                      contentFit="contain"
-                    />
-                    <Text className="ml-2 text-white text-[15px] font-semibold flex-1" numberOfLines={2}>
-                      {item.name}
-                    </Text>
+                <View className="flex-row items-center justify-between">
+                  <View className="h-5 w-5 items-center justify-center">
+                    {item.iconUrl ? (
+                      <RemoteIcon
+                        uri={item.iconUrl}
+                        size={20}
+                        roundedClassName="rounded-md"
+                        placeholderClassName="bg-white/5 border border-white/10"
+                        contentFit="contain"
+                      />
+                    ) : (
+                      <MaterialCommunityIcons name="help-circle-outline" size={18} color="rgba(255,255,255,0.55)" />
+                    )}
                   </View>
 
                   <View
-                    className="px-2.5 py-1 rounded-full border"
+                    className="px-1.5 py-0.5 rounded-full border"
                     style={{ borderColor, backgroundColor: "rgba(255,255,255,0.04)" }}
                   >
-                    <Text className="text-white text-[11px] font-semibold">#{item.priority}</Text>
+                    <Text className="text-white text-[10px] font-semibold">#{item.priority}</Text>
                   </View>
                 </View>
 
-                <View className="flex-1" />
-
-                <View className="mt-4">
-                  <Text className="text-white/55 text-[10px] uppercase tracking-[0.18em]">Code</Text>
-                  <Text className="text-white/82 text-[12px] mt-1" numberOfLines={2}>
-                    {safeText(item.code) || "—"}
-                  </Text>
-                </View>
+                <Text className="mt-2 text-white text-[11px] font-semibold leading-3.5" numberOfLines={2}>
+                  {item.name}
+                </Text>
               </View>
             </View>
           );

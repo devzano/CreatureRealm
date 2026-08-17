@@ -5,22 +5,23 @@ import { Feather } from "@expo/vector-icons";
 import LiquidGlass from "../ui/LiquidGlass";
 import PageWrapper from "@/components/PageWrapper";
 import MapCard from "@/components/MapCard";
-import { PalpagosIslandsMapModal } from "./PalworldMap";
 import PalworldBreedingCalculatorModal from "./PalworldBreedingCalculatorModal";
 import PalworldUpdatesSheet from "./PalworldUpdatesSheet";
+import { PalworldMapModal } from "./PalworldMap";
 
 import PaldeckGrid, { type PalDexFilter } from "@/components/Palworld/PaldeckGrid";
 import PalworldItemsGrid from "@/components/Palworld/PalworldItemsGrid";
 import PalworldConstructionGrid, {
   type ConstructionCategoryKey,
   type ConstructionCategoryStatus,
+  type ConstructionSectionKey,
 } from "@/components/Palworld/PalworldConstructionGrid";
 import PalworldUpgradesGrid from "@/components/Palworld/PalworldUpgradesGrid";
 
 import { fetchPalList, type PalListItem } from "@/lib/palworld/paldbDeck";
 import { fetchSphereList, type SphereListItem } from "@/lib/palworld/items/paldbSpheres";
 import { fetchAmmoIndex, type AmmoIndexItem } from "@/lib/palworld/items/paldbAmmo";
-import { fetchMaterialIndex, type MaterialIndexItem } from "@/lib/palworld/items/paldbMaterial";
+import { fetchMaterialIndex, type MaterialIndexItem, type MaterialWorldMapLink } from "@/lib/palworld/items/paldbMaterial";
 import { fetchWeaponIndex, type WeaponIndexItem } from "@/lib/palworld/items/paldbWeapon";
 import { fetchConsumableIndex, type ConsumableIndexItem } from "@/lib/palworld/items/paldbConsumable";
 import { fetchIngredientIndex, type IngredientIndexItem } from "@/lib/palworld/items/paldbIngredient";
@@ -45,6 +46,8 @@ import { fetchEggsIndex, type EggRow } from "@/lib/palworld/upgrades/paldbEggPal
 import { listWorkSuitabilities, type WorkSuitabilityItem } from "@/lib/palworld/upgrades/paldbWorkSuitability";
 import { fetchSkillfruitOrchard, type SkillFruitOrchardRow } from "@/lib/palworld/upgrades/paldbSkillFruits";
 import { fetchWorkPriority, type WorkPriorityItem } from "@/lib/palworld/upgrades/paldbWorkPriority";
+import { fetchSurgeryIndex, type SurgeryItem } from "@/lib/palworld/upgrades/paldbSurgery";
+import { fetchStatuePowerIndex, type StatuePowerIndex } from "@/lib/palworld/upgrades/paldbStatueOfPower";
 
 import { fetchStorageList, type StorageIndexItem } from "@/lib/palworld/construction/paldbStorage";
 import { fetchFoundationsList, type FoundationsIndexItem } from "@/lib/palworld/construction/paldbFoundations";
@@ -87,6 +90,7 @@ type ActiveTab = "dex" | "tools" | "items" | "construction" | "upgrades";
 
 type PalMapGroupKey = "world";
 type PalToolGroupKey = "tools";
+type PaldbGuideKey = "palpagosIslands" | "worldTree";
 
 type MapCardConfig = React.ComponentProps<typeof MapCard> & {
   id: string;
@@ -97,6 +101,77 @@ type ToolCardConfig = React.ComponentProps<typeof MapCard> & {
   id: string;
   groupKey: PalToolGroupKey;
 };
+
+type PaldbGuideConfig = {
+  title: string;
+  subtitle: string;
+  url: string;
+  disclaimer: string;
+  mapSwitchOptions?: Array<{
+    key: string;
+    label: string;
+    title?: string;
+    subtitle?: string;
+    url: string;
+  }>;
+};
+
+const PALDB_GUIDES: Record<PaldbGuideKey, PaldbGuideConfig> = {
+  palpagosIslands: {
+    title: "Palpagos Islands",
+    subtitle: "Palworld • PalDB.cc",
+    url: "https://paldb.cc/en/Palpagos_Islands",
+    disclaimer: "PalDB.cc guide embedded in Creature Realm. Use Open in browser if the page blocks embedded viewing.",
+  },
+  worldTree: {
+    title: "The World Tree",
+    subtitle: "Palworld • PalDB.cc",
+    url: "https://paldb.cc/en/The_World_Tree",
+    disclaimer: "PalDB.cc guide embedded in Creature Realm. Use Open in browser if the page blocks embedded viewing.",
+  },
+};
+
+function prettyPaldbMapSlug(slug: string | null) {
+  if (!slug) return "PalDB Map";
+  return slug.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function prettyPaldbMapTarget(link: MaterialWorldMapLink) {
+  const target = link.filters ?? link.zone ?? link.hash;
+  if (!target) return null;
+
+  try {
+    return decodeURIComponent(target.replace(/\+/g, " "));
+  } catch {
+    return target.replace(/\+/g, " ");
+  }
+}
+
+const PALDB_MAP_SWITCHES = [
+  { key: "palpagos", label: "Palpagos", slug: "Palpagos_Islands" },
+  { key: "worldTree", label: "World Tree", slug: "The_World_Tree" },
+] as const;
+
+function buildMaterialWorldMapSwitchOptions(link: MaterialWorldMapLink) {
+  const target = prettyPaldbMapTarget(link);
+
+  try {
+    const currentUrl = new URL(link.url);
+    return PALDB_MAP_SWITCHES.map((option) => {
+      const nextUrl = new URL(currentUrl.toString());
+      nextUrl.pathname = `/en/${option.slug}`;
+      return {
+        key: option.key,
+        label: option.label,
+        title: target ? `${target} Map` : option.label,
+        subtitle: `Palworld • ${option.label}`,
+        url: nextUrl.toString(),
+      };
+    });
+  } catch {
+    return undefined;
+  }
+}
 
 type ConstructionCategoryItemsMap = {
   storage: StorageIndexItem[];
@@ -130,7 +205,48 @@ const CONSTRUCTION_LOAD_KEYS: ConstructionCategoryKey[] = [
   "furniture",
 ];
 
-const CONSTRUCTION_MAX_CONCURRENT = 3;
+const CONSTRUCTION_FAST_MAX_CONCURRENT = 1;
+const CONSTRUCTION_SLOW_MAX_CONCURRENT = 1;
+const CONSTRUCTION_SLOW_CATEGORY_DELAY_MS = 750;
+
+const CONSTRUCTION_SLOW_KEYS = new Set<ConstructionCategoryKey>(["foundations", "furniture"]);
+
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function normalizeConstructionLoadKeys(keys: ConstructionCategoryKey[]) {
+  return Array.from(
+    new Set(
+      keys.map((key) => {
+        if (key === "palExpeditions") return "expeditionStation";
+        if (key === "fishingShadows") return "fishingPond";
+        return key;
+      })
+    )
+  ) as ConstructionCategoryKey[];
+}
+
+function getLinkedConstructionKeys(key: ConstructionCategoryKey): ConstructionCategoryKey[] {
+  if (key === "expeditionStation" || key === "palExpeditions") return ["expeditionStation", "palExpeditions"];
+  if (key === "fishingPond" || key === "fishingShadows") return ["fishingPond", "fishingShadows"];
+  return [key];
+}
+
+function shouldLoadConstructionKey(
+  key: ConstructionCategoryKey,
+  status: Record<ConstructionCategoryKey, ConstructionCategoryStatus>,
+  force = false
+) {
+  if (force) return true;
+
+  const linkedKeys = getLinkedConstructionKeys(key);
+  if (linkedKeys.some((linkedKey) => status[linkedKey].loading)) return false;
+
+  return linkedKeys.some((linkedKey) => !status[linkedKey].loaded || !!status[linkedKey].error);
+}
 
 function createInitialConstructionStatus(): Record<ConstructionCategoryKey, ConstructionCategoryStatus> {
   return {
@@ -195,8 +311,9 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
   const normalizedSearch = (deferredSearch ?? "").trim().toLowerCase();
 
   const [dexFilter, setDexFilter] = useState<PalDexFilter>("all");
-  const [showPalpagosMap, setShowPalpagosMap] = useState(false);
   const [showBreedingCalc, setShowBreedingCalc] = useState(false);
+  const [selectedPaldbGuideKey, setSelectedPaldbGuideKey] = useState<PaldbGuideKey | null>(null);
+  const [selectedPaldbGuideOverride, setSelectedPaldbGuideOverride] = useState<PaldbGuideConfig | null>(null);
   const [showPaldbUpdatesSheet, setShowPaldbUpdatesSheet] = useState(false);
   const [selectedPaldbCategory, setSelectedPaldbCategory] = useState<PaldbUpdateCategory | null>(null);
   const [selectedPaldbItem, setSelectedPaldbItem] = useState<PaldbUpdateListItem | null>(null);
@@ -264,6 +381,8 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
   const [workSuitability, setWorkSuitability] = useState<WorkSuitabilityItem[]>([]);
   const [workPriority, setWorkPriority] = useState<WorkPriorityItem[]>([]);
   const [skillfruits, setSkillfruits] = useState<SkillFruitOrchardRow[]>([]);
+  const [surgery, setSurgery] = useState<SurgeryItem[]>([]);
+  const [statuePower, setStatuePower] = useState<StatuePowerIndex | null>(null);
 
   const [storage, setStorage] = useState<StorageIndexItem[]>([]);
   const [foundations, setFoundations] = useState<FoundationsIndexItem[]>([]);
@@ -287,6 +406,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
   const constructionMountedRef = useRef(true);
   const constructionLoadStartedRef = useRef(false);
   const constructionHasLoadedRef = useRef(false);
+  const constructionCategoryStatusRef = useRef(constructionCategoryStatus);
   const constructionCategoryRequestIdRef = useRef<Record<ConstructionCategoryKey, number>>({
     storage: 0,
     foundations: 0,
@@ -334,6 +454,14 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
     return () => {
       constructionMountedRef.current = false;
     };
+  }, []);
+
+  useEffect(() => {
+    constructionCategoryStatusRef.current = constructionCategoryStatus;
+  }, [constructionCategoryStatus]);
+
+  const commitConstructionUpdate = useCallback((update: () => void) => {
+    React.startTransition(update);
   }, []);
 
   async function loadItemsData(opts?: { markDidLoad?: boolean; }) {
@@ -399,12 +527,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
   const loadConstructionCategory = useCallback(
     async (key: ConstructionCategoryKey) => {
       const startedAt = Date.now();
-      const linkedKeys: ConstructionCategoryKey[] =
-        key === "expeditionStation" || key === "palExpeditions"
-          ? ["expeditionStation", "palExpeditions"]
-          : key === "fishingPond" || key === "fishingShadows"
-            ? ["fishingPond", "fishingShadows"]
-            : [key];
+      const linkedKeys = getLinkedConstructionKeys(key);
 
       const requestId = (constructionCategoryRequestIdRef.current[key] ?? 0) + 1;
       for (const linkedKey of linkedKeys) {
@@ -449,15 +572,17 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           const bundle: ExpeditionStationBundle = await fetchExpeditionStationBundle();
           if (!isCurrentRequest()) return;
 
-          setExpeditionStation([bundle.construction]);
-          setPalExpeditions(bundle.expeditions);
-          setConstructionCategoryStatus((prev) =>
-            setConstructionStatusesForKeys(prev, linkedKeys, {
-              loading: false,
-              loaded: true,
-              error: null,
-            })
-          );
+          commitConstructionUpdate(() => {
+            setExpeditionStation([bundle.construction]);
+            setPalExpeditions(bundle.expeditions);
+            setConstructionCategoryStatus((prev) =>
+              setConstructionStatusesForKeys(prev, linkedKeys, {
+                loading: false,
+                loaded: true,
+                error: null,
+              })
+            );
+          });
 
           if (__DEV__) {
             console.log(
@@ -471,15 +596,17 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           const bundle: FishingPondDetailBundle = await fetchFishingPondBundle();
           if (!isCurrentRequest()) return;
 
-          setFishingPond([bundle.construction]);
-          setFishingShadows(bundle.shadows);
-          setConstructionCategoryStatus((prev) =>
-            setConstructionStatusesForKeys(prev, linkedKeys, {
-              loading: false,
-              loaded: true,
-              error: null,
-            })
-          );
+          commitConstructionUpdate(() => {
+            setFishingPond([bundle.construction]);
+            setFishingShadows(bundle.shadows);
+            setConstructionCategoryStatus((prev) =>
+              setConstructionStatusesForKeys(prev, linkedKeys, {
+                loading: false,
+                loaded: true,
+                error: null,
+              })
+            );
+          });
 
           if (__DEV__) {
             console.log(
@@ -492,48 +619,50 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         const items = await fetcherMap[key]();
         if (!isCurrentRequest()) return;
 
-        switch (key) {
-          case "storage":
-            setStorage(items as ConstructionCategoryItemsMap["storage"]);
-            break;
-          case "foundations":
-            setFoundations(items as ConstructionCategoryItemsMap["foundations"]);
-            break;
-          case "furniture":
-            setFurniture(items as ConstructionCategoryItemsMap["furniture"]);
-            break;
-          case "defenses":
-            setDefenses(items as ConstructionCategoryItemsMap["defenses"]);
-            break;
-          case "food":
-            setFood(items as ConstructionCategoryItemsMap["food"]);
-            break;
-          case "infrastructure":
-            setInfrastructure(items as ConstructionCategoryItemsMap["infrastructure"]);
-            break;
-          case "lighting":
-            setLighting(items as ConstructionCategoryItemsMap["lighting"]);
-            break;
-          case "production":
-            setProduction(items as ConstructionCategoryItemsMap["production"]);
-            break;
-          case "palConstruction":
-            setPalConstruction(items as ConstructionCategoryItemsMap["palConstruction"]);
-            break;
-          case "other":
-            setOtherConstruction(items as ConstructionCategoryItemsMap["other"]);
-            break;
-          default:
-            break;
-        }
+        commitConstructionUpdate(() => {
+          switch (key) {
+            case "storage":
+              setStorage(items as ConstructionCategoryItemsMap["storage"]);
+              break;
+            case "foundations":
+              setFoundations(items as ConstructionCategoryItemsMap["foundations"]);
+              break;
+            case "furniture":
+              setFurniture(items as ConstructionCategoryItemsMap["furniture"]);
+              break;
+            case "defenses":
+              setDefenses(items as ConstructionCategoryItemsMap["defenses"]);
+              break;
+            case "food":
+              setFood(items as ConstructionCategoryItemsMap["food"]);
+              break;
+            case "infrastructure":
+              setInfrastructure(items as ConstructionCategoryItemsMap["infrastructure"]);
+              break;
+            case "lighting":
+              setLighting(items as ConstructionCategoryItemsMap["lighting"]);
+              break;
+            case "production":
+              setProduction(items as ConstructionCategoryItemsMap["production"]);
+              break;
+            case "palConstruction":
+              setPalConstruction(items as ConstructionCategoryItemsMap["palConstruction"]);
+              break;
+            case "other":
+              setOtherConstruction(items as ConstructionCategoryItemsMap["other"]);
+              break;
+            default:
+              break;
+          }
 
-        setConstructionCategoryStatus((prev) =>
-          setConstructionStatusesForKeys(prev, linkedKeys, {
-            loading: false,
-            loaded: true,
-            error: null,
-          })
-        );
+          setConstructionCategoryStatus((prev) =>
+            setConstructionStatusesForKeys(prev, linkedKeys, {
+              loading: false,
+              loaded: true,
+              error: null,
+            })
+          );
+        });
 
         if (__DEV__) {
           console.log(`[Construction] ${key} completed in ${Date.now() - startedAt}ms (${items.length} items)`);
@@ -546,66 +675,79 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         if (!isCurrentRequest()) return;
 
         const message = error instanceof Error ? error.message : "Failed to load this category.";
-        setConstructionCategoryStatus((prev) =>
-          setConstructionStatusesForKeys(prev, linkedKeys, (current) => ({
-            loading: false,
-            loaded: current.loaded,
-            error: message,
-          }))
-        );
+        commitConstructionUpdate(() => {
+          setConstructionCategoryStatus((prev) =>
+            setConstructionStatusesForKeys(prev, linkedKeys, (current) => ({
+              loading: false,
+              loaded: current.loaded,
+              error: message,
+            }))
+          );
+        });
       }
     },
-    []
+    [commitConstructionUpdate]
   );
 
   const loadConstructionData = useCallback(
     async (opts?: { keys?: ConstructionCategoryKey[]; force?: boolean }) => {
       const requestedKeys = opts?.keys?.length ? opts.keys : CONSTRUCTION_LOAD_KEYS;
-      const dedupedKeys = Array.from(
-        new Set(
-          requestedKeys.map((key) => {
-            if (key === "palExpeditions") return "expeditionStation";
-            if (key === "fishingShadows") return "fishingPond";
-            return key;
-          })
-        )
-      ) as ConstructionCategoryKey[];
+      const force = opts?.force ?? false;
+      const dedupedKeys = normalizeConstructionLoadKeys(requestedKeys).filter((key) =>
+        shouldLoadConstructionKey(key, constructionCategoryStatusRef.current, force)
+      );
 
       if (!dedupedKeys.length) return;
 
       constructionLoadStartedRef.current = true;
       const batchStartedAt = Date.now();
 
-      const runQueue = async () => {
+      const runQueue = async (keys: ConstructionCategoryKey[], maxConcurrent: number) => {
         let nextIndex = 0;
 
         const worker = async () => {
-          while (nextIndex < dedupedKeys.length) {
+          while (nextIndex < keys.length) {
             const currentIndex = nextIndex;
             nextIndex += 1;
-            const key = dedupedKeys[currentIndex];
+            const key = keys[currentIndex];
+            await yieldToUI();
             await loadConstructionCategory(key);
             await yieldToUI();
           }
         };
 
-        const workerCount = Math.max(1, Math.min(CONSTRUCTION_MAX_CONCURRENT, dedupedKeys.length));
+        const workerCount = Math.max(1, Math.min(maxConcurrent, keys.length));
         await Promise.allSettled(Array.from({ length: workerCount }, () => worker()));
       };
 
-      void runQueue().then(() => {
+      const runProgressiveBatch = async () => {
+        const fastKeys = dedupedKeys.filter((key) => !CONSTRUCTION_SLOW_KEYS.has(key));
+        const slowKeys = dedupedKeys.filter((key) => CONSTRUCTION_SLOW_KEYS.has(key));
+
+        if (fastKeys.length) {
+          await runQueue(fastKeys, CONSTRUCTION_FAST_MAX_CONCURRENT);
+        }
+
+        if (slowKeys.length) {
+          await sleep(CONSTRUCTION_SLOW_CATEGORY_DELAY_MS);
+          await yieldToUI();
+          await runQueue(slowKeys, CONSTRUCTION_SLOW_MAX_CONCURRENT);
+        }
+      };
+
+      void runProgressiveBatch().then(() => {
         if (!constructionMountedRef.current) return;
         constructionHasLoadedRef.current = true;
 
         if (__DEV__) {
-          const failedKeys = getConstructionGroupedRetryKeys(constructionCategoryStatus);
+          const failedKeys = getConstructionGroupedRetryKeys(constructionCategoryStatusRef.current);
           console.log(
             `[Construction] batch settled in ${Date.now() - batchStartedAt}ms (${dedupedKeys.length - failedKeys.length}/${dedupedKeys.length} succeeded)`
           );
         }
       });
     },
-    [constructionCategoryStatus, loadConstructionCategory]
+    [loadConstructionCategory]
   );
 
   async function loadUpgradesData(opts?: { markDidLoad?: boolean; }) {
@@ -629,6 +771,8 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         eggsIndex,
         workPriorityIndex,
         skillfruitList,
+        surgeryIndex,
+        statuePowerIndex,
       ] = await Promise.all([
         fetchPassiveSkillIndex(),
         fetchTechnologies(),
@@ -643,6 +787,14 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         fetchEggsIndex(),
         fetchWorkPriority(),
         fetchSkillfruitOrchard(),
+        fetchSurgeryIndex().catch((error) => {
+          console.warn("Failed to fetch paldb surgery:", error);
+          return { count: null, items: [] };
+        }),
+        fetchStatuePowerIndex().catch((error) => {
+          console.warn("Failed to fetch paldb statue of power:", error);
+          return { count: null, note: "", items: [] };
+        }),
       ]);
 
       setPassiveSkills(passiveSkillIndex?.items ?? []);
@@ -661,6 +813,8 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
       setWorkSuitability(workSuitabilityIndex);
       setWorkPriority(workPriorityIndex ?? []);
       setSkillfruits(skillfruitList ?? []);
+      setSurgery(surgeryIndex?.items ?? []);
+      setStatuePower(statuePowerIndex ?? null);
 
       if (markDidLoad) setDidLoadUpgradesOnce(true);
     } catch (e) {
@@ -738,7 +892,23 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
   const retryConstructionCategory = useCallback(
     (key: ConstructionCategoryKey) => {
       const retryKey = key === "palExpeditions" ? "expeditionStation" : key === "fishingShadows" ? "fishingPond" : key;
-      loadConstructionData({ keys: [retryKey] }).catch(() => { });
+      loadConstructionData({ keys: [retryKey], force: true }).catch(() => { });
+    },
+    [loadConstructionData]
+  );
+
+  const loadConstructionSection = useCallback(
+    (section: ConstructionSectionKey) => {
+      const sectionKeys: Record<ConstructionSectionKey, ConstructionCategoryKey[]> = {
+        fieldOperations: ["expeditionStation", "fishingPond"],
+        securityLighting: ["defenses", "lighting"],
+        workshopsPal: ["production", "palConstruction"],
+        baseUtilities: ["food", "infrastructure"],
+        decorMisc: ["furniture", "other"],
+        storageStructures: ["storage", "foundations"],
+      };
+
+      loadConstructionData({ keys: sectionKeys[section] }).catch(() => { });
     },
     [loadConstructionData]
   );
@@ -756,9 +926,6 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
     }
 
     if (activeTabContent === "construction") {
-      if (!constructionLoadStartedRef.current && !constructionHasLoadedRef.current) {
-        loadConstructionData().catch(() => { });
-      }
       return;
     }
 
@@ -811,22 +978,54 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
       {
         id: "palpagos-world",
         groupKey: "world",
-        onPress: () => setShowPalpagosMap(true),
-        title: "Palpagos Islands – World Map",
-        subtitle: "Full-screen map for Palworld.",
+        onPress: () => {
+          setSelectedPaldbGuideOverride(null);
+          setSelectedPaldbGuideKey("palpagosIslands");
+        },
+        title: "Palpagos Islands",
+        subtitle: "PalDB region guide and world overview.",
         tagLabel: "Region",
-        tagValue: "Palpagos • World",
+        tagValue: "Palpagos • Islands",
         iconType: "mci",
-        iconName: "map",
-        iconColor: "#f97316",
+        iconName: "island",
+        iconColor: "#22d3ee",
         iconSize: 22,
-        borderColorClass: "border-orange-700/70",
-        iconBgClass: "bg-orange-500/15 border-orange-500/50",
-        infoIconName: "map-search-outline",
-        infoText: "Explore biomes, landmarks, and key locations.",
-        badgeBgClass: "bg-orange-500/15",
-        badgeBorderClass: "border-orange-500/60",
-        badgeTextClass: "text-orange-200",
+        borderColorClass: "border-cyan-700/70",
+        iconBgClass: "bg-cyan-500/15 border-cyan-500/50",
+        infoIconName: "book-open-page-variant-outline",
+        infoText: "Browse Palpagos island data, locations, and related PalDB info.",
+        badgeBgClass: "bg-cyan-500/15",
+        badgeBorderClass: "border-cyan-500/60",
+        badgeTextClass: "text-cyan-200",
+        poweredBy: "paldb.cc",
+        badgeLabel: "WEB GUIDE",
+        viewMode: "Embedded • WebView",
+      },
+      {
+        id: "world-tree",
+        groupKey: "world",
+        onPress: () => {
+          setSelectedPaldbGuideOverride(null);
+          setSelectedPaldbGuideKey("worldTree");
+        },
+        title: "The World Tree",
+        subtitle: "PalDB guide for the World Tree region.",
+        tagLabel: "Region",
+        tagValue: "Palpagos • World Tree",
+        iconType: "mci",
+        iconName: "tree-outline",
+        iconColor: "#34d399",
+        iconSize: 22,
+        borderColorClass: "border-emerald-700/70",
+        iconBgClass: "bg-emerald-500/15 border-emerald-500/50",
+        infoIconName: "book-open-page-variant-outline",
+        infoText: "Open the PalDB World Tree reference page.",
+        badgeBgClass: "bg-emerald-500/15",
+        badgeBorderClass: "border-emerald-500/60",
+        badgeTextClass: "text-emerald-200",
+        poweredBy: "paldb.cc",
+        badgeLabel: "WEB GUIDE",
+        viewMode: "Embedded • WebView",
       },
     ],
     []
@@ -853,6 +1052,8 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         badgeBgClass: "bg-orange-500/15",
         badgeBorderClass: "border-orange-500/60",
         badgeTextClass: "text-orange-200",
+        poweredBy: "palworld.gg",
+        badgeLabel: "WEB TOOL",
       },
       {
         id: "palworld-version-changes",
@@ -876,7 +1077,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         badgeBgClass: "bg-amber-500/15",
         badgeBorderClass: "border-amber-500/60",
         badgeTextClass: "text-amber-200",
-        poweredBy: "PalDB.cc",
+        poweredBy: "paldb.cc",
         badgeLabel: "WEB UPDATES",
       },
       {
@@ -901,7 +1102,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         badgeBgClass: "bg-yellow-500/15",
         badgeBorderClass: "border-yellow-500/60",
         badgeTextClass: "text-yellow-200",
-        poweredBy: "PalDB.cc",
+        poweredBy: "paldb.cc",
         badgeLabel: "WEB UPDATES",
       },
       {
@@ -926,7 +1127,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         badgeBgClass: "bg-orange-500/15",
         badgeBorderClass: "border-orange-500/60",
         badgeTextClass: "text-orange-200",
-        poweredBy: "PalDB.cc",
+        poweredBy: "paldb.cc",
         badgeLabel: "WEB UPDATES",
       },
     ],
@@ -970,6 +1171,29 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
       return haystack.includes(normalizedSearch);
     });
   }, [normalizedSearch, toolCards]);
+
+  const openMaterialWorldMap = useCallback((link: MaterialWorldMapLink) => {
+    const mapName = prettyPaldbMapSlug(link.mapSlug);
+    const target = prettyPaldbMapTarget(link);
+
+    setSelectedPaldbGuideKey(null);
+    setSelectedPaldbGuideOverride({
+      title: target ? `${target} Map` : mapName,
+      subtitle: `Palworld • ${mapName}`,
+      url: link.url,
+      disclaimer: "PalDB.cc map embedded in Creature Realm. Use Open in browser if the map blocks embedded viewing.",
+      mapSwitchOptions: buildMaterialWorldMapSwitchOptions(link),
+    });
+  }, []);
+
+  const closePaldbGuide = useCallback(() => {
+    setSelectedPaldbGuideKey(null);
+    setSelectedPaldbGuideOverride(null);
+  }, []);
+
+  const selectedPaldbGuide = selectedPaldbGuideOverride ?? (selectedPaldbGuideKey
+    ? PALDB_GUIDES[selectedPaldbGuideKey]
+    : null);
 
   const itemsAreEmpty =
     materials.length === 0 &&
@@ -1052,7 +1276,9 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
     eggs.length === 0 &&
     workSuitability.length === 0 &&
     workPriority.length === 0 &&
-    skillfruits.length === 0;
+    skillfruits.length === 0 &&
+    surgery.length === 0 &&
+    (statuePower?.items?.length ?? 0) === 0;
 
   return (
     <>
@@ -1216,7 +1442,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
                         <MapCard
                           key={card.id}
                           {...card}
-                          poweredBy="Palworld.gg"
+                          poweredBy={card.poweredBy}
                           badgeLabel="WEB"
                         />
                       ))}
@@ -1269,6 +1495,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
                   schematics={schematics}
                   accessories={accessories}
                   armor={armor}
+                  onOpenMaterialWorldMap={openMaterialWorldMap}
                 />
               )}
             </View>
@@ -1291,6 +1518,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
               <PalworldConstructionGrid
                 search={deferredSearch}
                 categoryStatus={constructionCategoryStatus}
+                onLoadSection={loadConstructionSection}
                 onRetryCategory={retryConstructionCategory}
                 onRetryFailed={constructionErrorCount > 0 ? retryFailedConstructionCategories : undefined}
                 storage={storage}
@@ -1349,6 +1577,8 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
                   workSuitability={workSuitability}
                   workPriority={workPriority}
                   skillfruits={skillfruits}
+                  surgery={surgery}
+                  statuePower={statuePower}
                 />
               )}
             </View>
@@ -1393,8 +1623,21 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         </View>
       </PageWrapper>
 
-      <PalpagosIslandsMapModal visible={showPalpagosMap} onClose={() => setShowPalpagosMap(false)} />
       <PalworldBreedingCalculatorModal visible={showBreedingCalc} onClose={() => setShowBreedingCalc(false)} />
+      {selectedPaldbGuide ? (
+        <PalworldMapModal
+          visible={Boolean(selectedPaldbGuide)}
+          onClose={closePaldbGuide}
+          title={selectedPaldbGuide.title}
+          subtitle={selectedPaldbGuide.subtitle}
+          url={selectedPaldbGuide.url}
+          disclaimer={selectedPaldbGuide.disclaimer}
+          allowedHostnames={["paldb.cc", "www.paldb.cc", "cdn.paldb.cc"]}
+          loadingLabel="Loading PalDB guide..."
+          mapOnly
+          mapSwitchOptions={selectedPaldbGuide.mapSwitchOptions}
+        />
+      ) : null}
       <PalworldUpdatesSheet
         visible={showPaldbUpdatesSheet}
         category={selectedPaldbCategory}

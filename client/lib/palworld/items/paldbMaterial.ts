@@ -129,6 +129,16 @@ export type SoulUpgradeRow = {
   rankText: string | null;
 };
 
+export type MaterialWorldMapLink = {
+  label: string;
+  href: string;
+  url: string;
+  mapSlug: string | null;
+  filters: string | null;
+  zone: string | null;
+  hash: string | null;
+};
+
 export type MaterialDetail = {
   // Index-ish fields (kept on detail for convenience)
   slug: string;
@@ -150,6 +160,7 @@ export type MaterialDetail = {
   treasureBox: TreasureBoxRow[];
   wanderingMerchant: MerchantRow[];
   soulUpgrade: SoulUpgradeRow[];
+  worldMap: MaterialWorldMapLink[];
 };
 
 // -----------------------------
@@ -436,6 +447,73 @@ function parseSoulUpgradeCardRowsFromPage(srcHtml: string): SoulUpgradeRow[] {
   return out;
 }
 
+function normalizePaldbPageHref(hrefRaw: string): string | null {
+  const raw = String(hrefRaw ?? "").trim();
+  if (!raw || raw.startsWith("#")) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith("/en/")) return absUrl(raw);
+  if (raw.startsWith("/")) return absUrl(`/en${raw}`);
+  return absUrl(`/en/${raw}`);
+}
+
+function parseMaterialWorldMapLinksFromPage(srcHtml: string): MaterialWorldMapLink[] {
+  const src = String(srcHtml ?? "");
+  if (!src) return [];
+
+  const candidates: MaterialWorldMapLink[] = [];
+  const worldMapCard = extractCardByTitle(src, "world map");
+  const blocks = [worldMapCard, src].filter(Boolean) as string[];
+
+  for (const block of blocks) {
+    const links = Array.from(
+      block.matchAll(/<a\b[^>]*\bhref=(["'])([^"']+)\1[^>]*>([\s\S]*?)<\/a>/gi)
+    );
+
+    for (const match of links) {
+      const href = cleanKey(match[2] ?? "");
+      if (!/(?:^|\/)(?:Palpagos_Islands|The_World_Tree)(?:[?#]|$)/i.test(href)) {
+        continue;
+      }
+
+      const url = normalizePaldbPageHref(href);
+      if (!url) continue;
+
+      let parsed: URL | null = null;
+      try {
+        parsed = new URL(url);
+      } catch {
+        parsed = null;
+      }
+
+      const mapSlug =
+        parsed?.pathname
+          ?.split("/")
+          .filter(Boolean)
+          .slice(-1)[0]
+          ?.trim() || null;
+
+      const label = cleanKey(htmlToText(match[3] ?? "")) || "World Map";
+
+      candidates.push({
+        label,
+        href,
+        url,
+        mapSlug,
+        filters: parsed?.searchParams.get("filters") ?? null,
+        zone: parsed?.searchParams.get("zone") ?? null,
+        hash: parsed?.hash ? parsed.hash.replace(/^#/, "") : null,
+      });
+    }
+  }
+
+  const byUrl = new Map<string, MaterialWorldMapLink>();
+  for (const link of candidates) {
+    if (!byUrl.has(link.url)) byUrl.set(link.url, link);
+  }
+
+  return Array.from(byUrl.values());
+}
+
 // -----------------------------
 // Detail parsing (/en/<slug>) - Sphere parity using kit
 // -----------------------------
@@ -500,9 +578,11 @@ function parseMaterialDetailHtml(html: string, slugKey: string): MaterialDetail 
     treasureBox: [],
     wanderingMerchant: [],
     soulUpgrade: [],
+    worldMap: [],
   };
 
   base.soulUpgrade = parseSoulUpgradeCardRowsFromPage(src);
+  base.worldMap = parseMaterialWorldMapLinksFromPage(src);
 
   // Stats
   {

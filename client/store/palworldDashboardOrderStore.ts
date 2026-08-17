@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-type OrderKey = "palworld.items" | "palworld.upgrades" | "palworld.construction";
+type OrderKey = "palworld.items" | "palworld.upgrades" | "palworld.construction" | "palworld.construction.sections";
 
 type State = {
   orders: Partial<Record<OrderKey, string[]>>;

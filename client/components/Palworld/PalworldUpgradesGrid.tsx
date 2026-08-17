@@ -32,6 +32,10 @@ import type { SkillFruitOrchardRow } from "@/lib/palworld/upgrades/paldbSkillFru
 import SkillfruitOrchardGrid from "@/components/Palworld/Upgrades/SkillfruitOrchardGrid";
 import type { WorkPriorityItem } from "@/lib/palworld/upgrades/paldbWorkPriority";
 import WorkPriorityGrid from "@/components/Palworld/Upgrades/WorkPriorityGrid";
+import type { SurgeryItem } from "@/lib/palworld/upgrades/paldbSurgery";
+import SurgeryGrid from "@/components/Palworld/Upgrades/SurgeryGrid";
+import type { StatuePowerIndex } from "@/lib/palworld/upgrades/paldbStatueOfPower";
+import StatuePowerGrid from "@/components/Palworld/Upgrades/StatuePowerGrid";
 
 type PalworldUpgradesGridProps = {
   passiveSkills: PassiveSkillRow[];
@@ -49,6 +53,8 @@ type PalworldUpgradesGridProps = {
   workSuitability: WorkSuitabilityItem[];
   workPriority: WorkPriorityItem[];
   skillfruits: SkillFruitOrchardRow[];
+  surgery: SurgeryItem[];
+  statuePower: StatuePowerIndex | null;
   search: string;
   isLoading?: boolean;
 };
@@ -65,6 +71,8 @@ type CategoryKey =
   | "journals"
   | "technologies"
   | "passiveSkills"
+  | "surgery"
+  | "statuePowers"
   | "workRoles"
   | "eggs"
   | "skillfruits";
@@ -79,6 +87,8 @@ const DEFAULT_CATEGORY_ORDER: CategoryKey[] = [
   "journals",
   "technologies",
   "passiveSkills",
+  "surgery",
+  "statuePowers",
   "eggs",
   "workRoles",
   "skillfruits",
@@ -173,6 +183,14 @@ function safeName(x: any): string {
     return `${dn} • ${count} pal${count === 1 ? "" : "s"}`;
   }
 
+  if (x?.implantName && x?.name) {
+    return `${String(x.name).trim()} • ${String(x.implantName).trim()}`;
+  }
+
+  if (x?.ability && x?.effigyName) {
+    return `${String(x.ability).trim()} • ${String(x.effigyName).trim()}`;
+  }
+
   const name =
     String(x?.name ?? "").trim() ||
     String(x?.title ?? "").trim() ||
@@ -223,6 +241,8 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
   workSuitability,
   workPriority,
   skillfruits,
+  surgery,
+  statuePower,
   search,
   isLoading = false,
 }) => {
@@ -280,7 +300,26 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
   const filteredMerchantOffers = useMemo(
     () =>
       filterList(merchantOffers, normalizedSearch, (o) =>
-        buildHaystack([o.shopId, o.merchantName, o.merchantCount, o.itemName, o.itemSlug, o.price, o.stock, o.quantity])
+        buildHaystack([
+          o.shopId,
+          o.shopName,
+          o.shopLocation,
+          o.levelRange,
+          o.merchantName,
+          o.merchantSlug,
+          o.merchantCount,
+          o.itemName,
+          o.itemSlug,
+          o.offerType,
+          o.price,
+          o.stock,
+          o.quantity,
+          o.quantityText,
+          o.currencyName,
+          o.currencySlug,
+          o.currencyQuantity,
+          o.currencyQuantityText,
+        ])
       ),
     [merchantOffers, normalizedSearch]
   );
@@ -382,6 +421,40 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
     [skillfruits, normalizedSearch]
   );
 
+  const filteredSurgery = useMemo(
+    () =>
+      filterList(surgery, normalizedSearch, (s) =>
+        buildHaystack([
+          s.name,
+          s.rank,
+          s.weight,
+          s.effectsText,
+          s.tooltipText,
+          s.implantName,
+          s.implantSlug,
+          s.source,
+        ])
+      ),
+    [surgery, normalizedSearch]
+  );
+
+  const filteredStatuePowers = useMemo(() => {
+    const items = Array.isArray(statuePower?.items) ? statuePower.items : [];
+    return filterList(items, normalizedSearch, (item) =>
+      buildHaystack([
+        item.ability,
+        item.effect,
+        item.bonus,
+        item.requiredText,
+        item.effigyName,
+        item.effigySlug,
+        statuePower?.note,
+        "pal effigy",
+        "statue of power",
+      ])
+    );
+  }, [statuePower, normalizedSearch]);
+
   const totalShown =
     filteredTowerBosses.length +
     filteredSummons.length +
@@ -397,7 +470,9 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
     filteredEggs.length +
     filteredWorkSuitability.length +
     filteredWorkPriority.length +
-    filteredSkillfruits.length;
+    filteredSkillfruits.length +
+    filteredSurgery.length +
+    filteredStatuePowers.length;
 
   const totalAll =
     (towerBosses?.length ?? 0) +
@@ -414,7 +489,9 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
     (eggs?.length ?? 0) +
     (workSuitability?.length ?? 0) +
     (workPriority?.length ?? 0) +
-    (skillfruits?.length ?? 0);
+    (skillfruits?.length ?? 0) +
+    (surgery?.length ?? 0) +
+    (statuePower?.items?.length ?? 0);
 
   const categories: DashboardCategory<CategoryKey>[] = useMemo(() => {
     const missionPreview = [...filteredMissionsMain.slice(0, 3), ...filteredMissionsSub.slice(0, 3)];
@@ -587,6 +664,35 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
       },
 
       {
+        key: "surgery",
+        title: "Surgery",
+        subtitle: "Implants + Passive Changes",
+        shown: filteredSurgery.length,
+        total: surgery?.length ?? 0,
+        items: filteredSurgery as any[],
+        previewItems: toPreviewItems(filteredSurgery, 6),
+        render: (items) => <SurgeryGrid items={items as any} numColumns={3} emptyText="No surgery entries found. Try a different search." />,
+      },
+
+      {
+        key: "statuePowers",
+        title: "Statue of Powers",
+        subtitle: "Pal Effigy Upgrades",
+        shown: filteredStatuePowers.length,
+        total: statuePower?.items?.length ?? 0,
+        items: filteredStatuePowers as any[],
+        previewItems: toPreviewItems(filteredStatuePowers, 6),
+        render: (items) => (
+          <StatuePowerGrid
+            items={items as any}
+            note={statuePower?.note}
+            numColumns={2}
+            emptyText="No Statue of Power entries found. Try a different search."
+          />
+        ),
+      },
+
+      {
         key: "eggs",
         title: "Eggs",
         subtitle: "Hatch Pals",
@@ -646,7 +752,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
             </View>
             <WorkPriorityGrid
               items={filteredWorkPriority as any}
-              numColumns={2}
+              numColumns={3}
               emptyText={
                 normalizedSearch
                   ? "No work priority entries match this search."
@@ -698,6 +804,10 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
     technologies,
     filteredPassiveSkills,
     passiveSkills,
+    filteredSurgery,
+    surgery,
+    filteredStatuePowers,
+    statuePower,
     filteredEggs,
     eggs,
     filteredWorkSuitability,

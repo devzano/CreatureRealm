@@ -55,9 +55,7 @@ const PaldeckGrid: React.FC<PaldeckGridProps> = ({
   onChangeDexFilter,
 }) => {
   const router = useRouter();
-  const filteredEntries = usePalworldCollectionStore((s) =>
-    dexFilter === "all" ? null : s.entries
-  );
+  const collectionEntries = usePalworldCollectionStore((s) => s.entries);
 
   const normalizedSearch = search.trim().toLowerCase();
   const clearPaldeckSelections = usePalworldCollectionStore((s) => s.clearPaldeckSelections);
@@ -77,7 +75,7 @@ const PaldeckGrid: React.FC<PaldeckGridProps> = ({
     if (dexFilter !== "all") {
       base = base.filter((p) => {
         const dexId = palDexId(p);
-        const entry = (filteredEntries?.[dexId] as any) ?? EMPTY_ENTRY;
+        const entry = (collectionEntries[dexId] as any) ?? EMPTY_ENTRY;
 
         if (dexFilter === "caught") return !!entry.caught;
         if (dexFilter === "lucky") return !!entry.lucky;
@@ -87,7 +85,15 @@ const PaldeckGrid: React.FC<PaldeckGridProps> = ({
     }
 
     return base;
-  }, [pals, normalizedSearch, dexFilter, filteredEntries]);
+  }, [pals, normalizedSearch, dexFilter, collectionEntries]);
+
+  const collectedCount = useMemo(() => {
+    return pals.reduce((count, pal) => {
+      const dexId = palDexId(pal);
+      const entry = (collectionEntries[dexId] as any) ?? EMPTY_ENTRY;
+      return entry.caught ? count + 1 : count;
+    }, 0);
+  }, [pals, collectionEntries]);
 
   const onOpenDetails = useCallback(
     (palId: string) => {
@@ -203,7 +209,8 @@ const PaldeckGrid: React.FC<PaldeckGridProps> = ({
       >
         <Pressable onLongPress={onLongPressCount} delayLongPress={350} hitSlop={8}>
           <GlassBadge
-            label={`Showing ${filteredPals.length} / ${pals.length} pals`}
+            label={`Collected ${collectedCount} / ${pals.length} pals`}
+            subLabel="hold to reset"
             tintColor="rgba(148,163,184,0.08)"
           />
         </Pressable>

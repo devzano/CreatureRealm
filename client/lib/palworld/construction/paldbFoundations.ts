@@ -348,7 +348,7 @@ async function parseCardListPageChunked(html: string): Promise<FoundationsIndexI
     const parsed = parseCardListPage(card);
     if (parsed.length) out.push(...parsed);
 
-    if (index > 0 && index % 12 === 0) {
+    if (index > 0 && index % 4 === 0) {
       await yieldToUI();
     }
   }

@@ -2,11 +2,13 @@
 import React, { useMemo, useEffect, useState, useCallback, useRef } from "react";
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as WebBrowser from "expo-web-browser";
 
 import {
   fetchMaterialDetail,
   type MaterialIndexItem,
   type MaterialDetail,
+  type MaterialWorldMapLink,
 } from "@/lib/palworld/items/paldbMaterial";
 
 import RemoteIcon, { prefetchRemoteIcons } from "@/components/Palworld/RemoteIcon";
@@ -33,6 +35,7 @@ import { clamp } from "../Construction/palGridKit";
 type MaterialGridProps = {
   items: MaterialIndexItem[];
   onPressItem?: (item: MaterialIndexItem) => void;
+  onOpenWorldMap?: (link: MaterialWorldMapLink) => void;
   emptyText?: string;
   showUnavailable?: boolean;
   numColumns?: number;
@@ -112,9 +115,87 @@ function SoulUpgradeSection({ rows }: { rows: SoulUpgradeRow[]; }) {
   );
 }
 
+function formatMapSlug(slug: string | null) {
+  if (!slug) return "PalDB Map";
+  return slug.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function formatMapTarget(row: MaterialWorldMapLink) {
+  const target = row.filters ?? row.zone ?? row.hash;
+  if (!target) return null;
+
+  try {
+    return decodeURIComponent(target.replace(/\+/g, " "));
+  } catch {
+    return target.replace(/\+/g, " ");
+  }
+}
+
+function MaterialWorldMapSection({
+  rows,
+  onOpenWorldMap,
+}: {
+  rows: MaterialWorldMapLink[];
+  onOpenWorldMap?: (link: MaterialWorldMapLink) => void;
+}) {
+  if (!rows?.length) return null;
+
+  return (
+    <View className="mt-5">
+      <SheetSectionLabel>World Map</SheetSectionLabel>
+
+      <View className="rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.05] overflow-hidden">
+        {rows.map((row, idx) => {
+          const target = formatMapTarget(row);
+
+          return (
+            <Pressable
+              key={`${row.url}:${idx}`}
+              onPress={() => {
+                if (onOpenWorldMap) {
+                  onOpenWorldMap(row);
+                  return;
+                }
+                WebBrowser.openBrowserAsync(row.url);
+              }}
+              className={[
+                "flex-row items-center justify-between px-3 py-3",
+                idx !== rows.length - 1 ? "border-b border-white/5" : "",
+              ].join(" ")}
+            >
+              <View className="flex-row items-center flex-1 pr-3">
+                <View className="h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-400/10">
+                  <Ionicons name="map-outline" size={18} color="#67E8F9" />
+                </View>
+                <View className="ml-3 flex-1">
+                  <Text className="text-white text-[13px] font-semibold" numberOfLines={1}>
+                    {formatMapSlug(row.mapSlug)}
+                  </Text>
+                  {target ? (
+                    <Text className="text-cyan-100/70 text-[11px] mt-0.5" numberOfLines={1}>
+                      {row.filters ? "Filter" : row.zone ? "Zone" : "Section"}: {target}
+                    </Text>
+                  ) : (
+                    <Text className="text-cyan-100/60 text-[11px] mt-0.5" numberOfLines={1}>
+                      {row.label || "World Map"}
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              <Ionicons name="open-outline" size={18} color="#BAE6FD" />
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function MaterialGrid({
   items,
   onPressItem,
+  onOpenWorldMap,
   emptyText = "No materials found.",
   showUnavailable = false,
   numColumns = 3,
@@ -173,6 +254,14 @@ export default function MaterialGrid({
 
   const closeSheet = useCallback(() => setSheetVisible(false), []);
 
+  const handleOpenWorldMap = useCallback(
+    (link: MaterialWorldMapLink) => {
+      setSheetVisible(false);
+      onOpenWorldMap?.(link);
+    },
+    [onOpenWorldMap]
+  );
+
   useEffect(() => {
     if (!prefetchIcons) return;
     prefetchRemoteIcons(filtered.map((x) => x.iconUrl));
@@ -211,6 +300,7 @@ export default function MaterialGrid({
   const soulUpgrade: SoulUpgradeRow[] = (detail as any)?.soulUpgrade ?? [];
   const effects = (detail as any)?.effects ?? [];
   const quickRecipes = (detail as any)?.recipes ?? (selected as any)?.recipes ?? [];
+  const worldMap: MaterialWorldMapLink[] = (detail as any)?.worldMap ?? [];
 
   return (
     <>
@@ -336,6 +426,7 @@ export default function MaterialGrid({
               </View>
             </View>
           ) : null}
+          <MaterialWorldMapSection rows={worldMap} onOpenWorldMap={onOpenWorldMap ? handleOpenWorldMap : undefined} />
           <EffectsSection effects={effects as any} />
           <QuickRecipeSection rows={quickRecipes as any} />
           {!!(stats?.length ?? 0) ? (

@@ -54,6 +54,7 @@ type PalworldConstructionGridProps = {
 
   search: string;
   categoryStatus: Record<ConstructionCategoryKey, ConstructionCategoryStatus>;
+  onLoadSection?: (key: ConstructionSectionKey) => void;
   onRetryCategory?: (key: ConstructionCategoryKey) => void;
   onRetryFailed?: () => void;
 };
@@ -80,7 +81,21 @@ export type ConstructionCategoryStatus = {
   error: string | null;
 };
 
+export type ConstructionSectionKey =
+  | "fieldOperations"
+  | "securityLighting"
+  | "workshopsPal"
+  | "baseUtilities"
+  | "decorMisc"
+  | "storageStructures";
+
 type PreviewItem = { name: string };
+
+type SectionStatus = {
+  loading: boolean;
+  loaded: boolean;
+  error: string | null;
+};
 
 function buildHaystack(parts: any[]) {
   return parts
@@ -122,20 +137,92 @@ function toPreviewItems(list: any[], max = 6): PreviewItem[] {
   return out;
 }
 
-const DEFAULT_CATEGORY_ORDER: ConstructionCategoryKey[] = [
-  "storage",
-  "foundations",
-  "furniture",
-  "defenses",
-  "food",
-  "infrastructure",
-  "lighting",
-  "production",
-  "palConstruction",
-  "expeditionStation",
-  "fishingPond",
-  "other",
+function previewOrFallback(list: any[], fallback: string[], max = 6): PreviewItem[] {
+  const preview = toPreviewItems(list, max);
+  return preview.length ? preview : fallback.slice(0, max).map((name) => ({ name }));
+}
+
+const DEFAULT_SECTION_ORDER: ConstructionSectionKey[] = [
+  "fieldOperations",
+  "securityLighting",
+  "workshopsPal",
+  "baseUtilities",
+  "decorMisc",
+  "storageStructures",
 ];
+
+function combineStatuses(
+  categoryStatus: Record<ConstructionCategoryKey, ConstructionCategoryStatus>,
+  keys: ConstructionCategoryKey[]
+): SectionStatus {
+  return {
+    loading: keys.some((key) => categoryStatus[key].loading),
+    loaded: keys.every((key) => categoryStatus[key].loaded),
+    error: keys.map((key) => categoryStatus[key].error).find(Boolean) ?? null,
+  };
+}
+
+function SubsectionBlock(props: {
+  title: string;
+  subtitle?: string;
+  shown: number;
+  total: number;
+  status: SectionStatus;
+  onRetry?: () => void;
+  children: React.ReactNode;
+}) {
+  const { title, subtitle, shown, total, status, onRetry, children } = props;
+  const isEmpty = shown === 0;
+  const showCounts = status.loaded || shown > 0 || total > 0;
+
+  return (
+    <View className="mt-4">
+      <View className="px-4 mb-2">
+        <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">{title}</Text>
+        <Text className="text-[11px] text-white/35 mt-0.5">
+          {subtitle ?? ""}
+          {showCounts ? `${subtitle ? " • " : ""}${shown} / ${total}` : ""}
+        </Text>
+      </View>
+
+      {status.loading && isEmpty ? (
+        <View className="mx-4 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3">
+          <View className="flex-row items-center">
+            <ActivityIndicator size="small" />
+            <Text className="ml-2 text-[11px] text-white/60">Loading {title.toLowerCase()}...</Text>
+          </View>
+        </View>
+      ) : status.error && isEmpty ? (
+        <View className="mx-4 rounded-2xl border border-rose-400/25 bg-rose-400/10 px-3 py-3">
+          <Text className="text-[11px] text-rose-100">{status.error}</Text>
+          {onRetry ? (
+            <Pressable onPress={onRetry} className="mt-2 self-start px-3 py-1.5 rounded-full border border-rose-300/30 bg-rose-400/10">
+              <Text className="text-[10px] font-semibold text-rose-100">Retry</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          {status.error && shown > 0 ? (
+            <View className="mx-4 mb-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 flex-row items-center justify-between">
+              <View className="flex-row items-center flex-1">
+                <Text className="ml-2 text-[11px] text-white/55" numberOfLines={1}>
+                  {status.error}
+                </Text>
+              </View>
+              {onRetry ? (
+                <Pressable onPress={onRetry} className="ml-2 px-2 py-1 rounded-full border border-rose-300/25 bg-rose-400/10">
+                  <Text className="text-[10px] font-semibold text-rose-100">Retry</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+          {children}
+        </>
+      )}
+    </View>
+  );
+}
 
 const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
   storage,
@@ -154,8 +241,8 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
   otherConstruction,
   search,
   categoryStatus,
+  onLoadSection,
   onRetryCategory,
-  onRetryFailed,
 }) => {
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
@@ -423,261 +510,229 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
     (fishingShadows?.length ?? 0) +
     (otherConstruction?.length ?? 0);
 
-  const categories: DashboardCategory<ConstructionCategoryKey>[] = useMemo(() => {
+  const categories: DashboardCategory<ConstructionSectionKey>[] = useMemo(() => {
+    const storageStatus = combineStatuses(categoryStatus, ["storage"]);
+    const foundationsStatus = combineStatuses(categoryStatus, ["foundations"]);
+    const furnitureStatus = combineStatuses(categoryStatus, ["furniture"]);
+    const defensesStatus = combineStatuses(categoryStatus, ["defenses"]);
+    const foodStatus = combineStatuses(categoryStatus, ["food"]);
+    const infrastructureStatus = combineStatuses(categoryStatus, ["infrastructure"]);
+    const lightingStatus = combineStatuses(categoryStatus, ["lighting"]);
+    const productionStatus = combineStatuses(categoryStatus, ["production"]);
+    const palStatus = combineStatuses(categoryStatus, ["palConstruction"]);
+    const otherStatus = combineStatuses(categoryStatus, ["other"]);
+    const storageStructuresStatus = combineStatuses(categoryStatus, ["storage", "foundations"]);
+    const decorMiscStatus = combineStatuses(categoryStatus, ["furniture", "other"]);
+    const securityLightingStatus = combineStatuses(categoryStatus, ["defenses", "lighting"]);
+    const baseUtilitiesStatus = combineStatuses(categoryStatus, ["food", "infrastructure"]);
+    const workshopsPalStatus = combineStatuses(categoryStatus, ["production", "palConstruction"]);
+    const fieldOperationsStatus = combineStatuses(categoryStatus, [
+      "expeditionStation",
+      "palExpeditions",
+      "fishingPond",
+      "fishingShadows",
+    ]);
+
     return [
       {
-        key: "storage",
-        title: "Storage",
-        subtitle: "Chests + Containers",
-        shown: filteredStorage.length,
-        total: storage?.length ?? 0,
-        items: filteredStorage as any[],
-        previewItems: toPreviewItems(filteredStorage, 6),
-        isLoading: categoryStatus.storage.loading,
-        isLoaded: categoryStatus.storage.loaded,
-        error: categoryStatus.storage.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("storage") : null,
-        render: (items) => (
-          <StorageGrid items={items as any} numColumns={3} emptyText="No storage found. Try a different search." />
+        key: "fieldOperations",
+        title: "Field Operations",
+        subtitle: "Fishing + Expeditions",
+        shown: filteredExpeditionStation.length + filteredPalExpeditions.length + filteredFishingPond.length + filteredFishingShadows.length,
+        total: (expeditionStation?.length ?? 0) + (palExpeditions?.length ?? 0) + (fishingPond?.length ?? 0) + (fishingShadows?.length ?? 0),
+        items: [...filteredExpeditionStation, ...filteredPalExpeditions, ...filteredFishingPond, ...filteredFishingShadows] as any[],
+        previewItems: previewOrFallback(
+          [...filteredExpeditionStation, ...filteredPalExpeditions, ...filteredFishingPond, ...filteredFishingShadows],
+          ["Pal Expedition Station", "Pal Expeditions", "Fishing Pond", "Fishing Shadows"],
+          6
         ),
-      },
-      {
-        key: "foundations",
-        title: "Foundations",
-        subtitle: "Floors + Walls + Structure",
-        shown: filteredFoundations.length,
-        total: foundations?.length ?? 0,
-        items: filteredFoundations as any[],
-        previewItems: toPreviewItems(filteredFoundations, 6),
-        isLoading: categoryStatus.foundations.loading,
-        isLoaded: categoryStatus.foundations.loaded,
-        error: categoryStatus.foundations.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("foundations") : null,
-        render: (items) => (
-          <FoundationGrid items={items as any} numColumns={3} emptyText="No foundations found. Try a different search." />
-        ),
-      },
-      {
-        key: "furniture",
-        title: "Furniture",
-        subtitle: "Beds + Decor + Comfort",
-        shown: filteredFurniture.length,
-        total: furniture?.length ?? 0,
-        items: filteredFurniture as any[],
-        previewItems: toPreviewItems(filteredFurniture, 6),
-        isLoading: categoryStatus.furniture.loading,
-        isLoaded: categoryStatus.furniture.loaded,
-        error: categoryStatus.furniture.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("furniture") : null,
-        render: (items) => (
-          <FurnitureGrid items={items as any} numColumns={3} emptyText="No furniture found. Try a different search." />
-        ),
-      },
-      {
-        key: "defenses",
-        title: "Defenses",
-        subtitle: "Traps + Turrets + Protection",
-        shown: filteredDefenses.length,
-        total: defenses?.length ?? 0,
-        items: filteredDefenses as any[],
-        previewItems: toPreviewItems(filteredDefenses, 6),
-        isLoading: categoryStatus.defenses.loading,
-        isLoaded: categoryStatus.defenses.loaded,
-        error: categoryStatus.defenses.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("defenses") : null,
-        render: (items) => (
-          <DefensesGrid items={items as any} numColumns={3} emptyText="No defenses found. Try a different search." />
-        ),
-      },
-      {
-        key: "food",
-        title: "Food",
-        subtitle: "Feeding + Cooking Stations",
-        shown: filteredFood.length,
-        total: food?.length ?? 0,
-        items: filteredFood as any[],
-        previewItems: toPreviewItems(filteredFood, 6),
-        isLoading: categoryStatus.food.loading,
-        isLoaded: categoryStatus.food.loaded,
-        error: categoryStatus.food.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("food") : null,
-        render: (items) => <FoodGrid items={items as any} numColumns={3} emptyText="No food found. Try a different search." />,
-      },
-      {
-        key: "infrastructure",
-        title: "Infrastructure",
-        subtitle: "Power + Utility",
-        shown: filteredInfrastructure.length,
-        total: infrastructure?.length ?? 0,
-        items: filteredInfrastructure as any[],
-        previewItems: toPreviewItems(filteredInfrastructure, 6),
-        isLoading: categoryStatus.infrastructure.loading,
-        isLoaded: categoryStatus.infrastructure.loaded,
-        error: categoryStatus.infrastructure.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("infrastructure") : null,
-        render: (items) => (
-          <InfrastructureGrid items={items as any} numColumns={3} emptyText="No infrastructure found. Try a different search." />
-        ),
-      },
-      {
-        key: "lighting",
-        title: "Lighting",
-        subtitle: "Lamps + Brightness",
-        shown: filteredLighting.length,
-        total: lighting?.length ?? 0,
-        items: filteredLighting as any[],
-        previewItems: toPreviewItems(filteredLighting, 6),
-        isLoading: categoryStatus.lighting.loading,
-        isLoaded: categoryStatus.lighting.loaded,
-        error: categoryStatus.lighting.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("lighting") : null,
-        render: (items) => (
-          <LightingGrid items={items as any} numColumns={3} emptyText="No lighting found. Try a different search." />
-        ),
-      },
-      {
-        key: "production",
-        title: "Production",
-        subtitle: "Workstations + Crafting",
-        shown: filteredProduction.length,
-        total: production?.length ?? 0,
-        items: filteredProduction as any[],
-        previewItems: toPreviewItems(filteredProduction, 6),
-        isLoading: categoryStatus.production.loading,
-        isLoaded: categoryStatus.production.loaded,
-        error: categoryStatus.production.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("production") : null,
-        render: (items) => (
-          <ProductionGrid items={items as any} numColumns={3} emptyText="No production found. Try a different search." />
-        ),
-      },
-      {
-        key: "palConstruction",
-        title: "Pal",
-        subtitle: "Pal-related Structures",
-        shown: filteredPalConstruction.length,
-        total: palConstruction?.length ?? 0,
-        items: filteredPalConstruction as any[],
-        previewItems: toPreviewItems(filteredPalConstruction, 6),
-        isLoading: categoryStatus.palConstruction.loading,
-        isLoaded: categoryStatus.palConstruction.loaded,
-        error: categoryStatus.palConstruction.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("palConstruction") : null,
-        render: (items) => <PalGrid items={items as any} numColumns={3} emptyText="No pal construction found. Try a different search." />,
-      },
-      {
-        key: "expeditionStation",
-        title: "Expeditions",
-        subtitle: "Station + Routes",
-        shown: filteredExpeditionStation.length + filteredPalExpeditions.length,
-        total: (expeditionStation?.length ?? 0) + (palExpeditions?.length ?? 0),
-        items: [...filteredExpeditionStation, ...filteredPalExpeditions] as any[],
-        previewItems: [
-          ...toPreviewItems(filteredExpeditionStation, 2),
-          ...toPreviewItems(filteredPalExpeditions, 4),
-        ],
-        isLoading: categoryStatus.expeditionStation.loading || categoryStatus.palExpeditions.loading,
-        isLoaded: categoryStatus.expeditionStation.loaded && categoryStatus.palExpeditions.loaded,
-        error: categoryStatus.expeditionStation.error ?? categoryStatus.palExpeditions.error,
-        onRetry: onRetryCategory
-          ? () => {
-              onRetryCategory("expeditionStation");
-              onRetryCategory("palExpeditions");
-            }
-          : null,
+        isLoading: fieldOperationsStatus.loading,
+        isLoaded: fieldOperationsStatus.loaded,
+        error: fieldOperationsStatus.error,
+        preserveWhenSearching: true,
+        onOpen: onLoadSection ? () => onLoadSection("fieldOperations") : null,
+        onRetry: onLoadSection ? () => onLoadSection("fieldOperations") : null,
         render: () => (
           <View>
-            <View className="px-4 mt-2 mb-2">
-              <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">Pal Expedition Station</Text>
-              <Text className="text-[11px] text-white/35 mt-0.5">
-                {filteredExpeditionStation.length} / {expeditionStation?.length ?? 0}
-              </Text>
-            </View>
-            <SpecialConstructionGrid
-              items={filteredExpeditionStation}
-              fetchDetail={fetchExpeditionStationDetail}
-              typeLabel="Pal Station"
-              numColumns={2}
-              emptyText="No expedition station data found. Try a different search."
-            />
-
-            <View className="px-4 mt-6 mb-2">
-              <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">Pal Expeditions</Text>
-              <Text className="text-[11px] text-white/35 mt-0.5">
-                {filteredPalExpeditions.length} / {palExpeditions?.length ?? 0}
-              </Text>
-            </View>
-            <PalExpeditionsGrid
-              items={filteredPalExpeditions}
-              numColumns={2}
-              emptyText="No expedition routes found. Try a different search."
-            />
+            <SubsectionBlock
+              title="Pal Expedition Station"
+              subtitle="Station"
+              shown={filteredExpeditionStation.length}
+              total={expeditionStation?.length ?? 0}
+              status={combineStatuses(categoryStatus, ["expeditionStation"])}
+              onRetry={onRetryCategory ? () => onRetryCategory("expeditionStation") : undefined}
+            >
+              <SpecialConstructionGrid
+                items={filteredExpeditionStation}
+                fetchDetail={fetchExpeditionStationDetail}
+                typeLabel="Pal Station"
+                numColumns={2}
+                emptyText="No expedition station data found. Try a different search."
+              />
+            </SubsectionBlock>
+            <SubsectionBlock
+              title="Pal Expeditions"
+              subtitle="Routes"
+              shown={filteredPalExpeditions.length}
+              total={palExpeditions?.length ?? 0}
+              status={combineStatuses(categoryStatus, ["palExpeditions"])}
+              onRetry={onRetryCategory ? () => onRetryCategory("palExpeditions") : undefined}
+            >
+              <PalExpeditionsGrid items={filteredPalExpeditions} numColumns={2} emptyText="No expedition routes found. Try a different search." />
+            </SubsectionBlock>
+            <SubsectionBlock
+              title="Fishing Pond"
+              subtitle="Structure"
+              shown={filteredFishingPond.length}
+              total={fishingPond?.length ?? 0}
+              status={combineStatuses(categoryStatus, ["fishingPond"])}
+              onRetry={onRetryCategory ? () => onRetryCategory("fishingPond") : undefined}
+            >
+              <SpecialConstructionGrid
+                items={filteredFishingPond}
+                fetchDetail={fetchFishingPondDetail}
+                typeLabel="Fishing"
+                numColumns={2}
+                emptyText="No fishing pond data found. Try a different search."
+              />
+            </SubsectionBlock>
+            <SubsectionBlock
+              title="Fishing Shadows"
+              subtitle="Small + Medium + Big"
+              shown={filteredFishingShadows.length}
+              total={fishingShadows?.length ?? 0}
+              status={combineStatuses(categoryStatus, ["fishingShadows"])}
+              onRetry={onRetryCategory ? () => onRetryCategory("fishingShadows") : undefined}
+            >
+              <FishingShadowsGrid items={filteredFishingShadows} numColumns={3} emptyText="No fishing shadow data found. Try a different search." />
+            </SubsectionBlock>
           </View>
         ),
       },
       {
-        key: "fishingPond",
-        title: "Fishing",
-        subtitle: "Pond + Shadows",
-        shown: filteredFishingPond.length + filteredFishingShadows.length,
-        total: (fishingPond?.length ?? 0) + (fishingShadows?.length ?? 0),
-        items: [...filteredFishingPond, ...filteredFishingShadows] as any[],
-        previewItems: [
-          ...toPreviewItems(filteredFishingPond, 2),
-          ...toPreviewItems(filteredFishingShadows, 4),
-        ],
-        isLoading: categoryStatus.fishingPond.loading || categoryStatus.fishingShadows.loading,
-        isLoaded: categoryStatus.fishingPond.loaded && categoryStatus.fishingShadows.loaded,
-        error: categoryStatus.fishingPond.error ?? categoryStatus.fishingShadows.error,
-        onRetry: onRetryCategory
-          ? () => {
-              onRetryCategory("fishingPond");
-              onRetryCategory("fishingShadows");
-            }
-          : null,
+        key: "securityLighting",
+        title: "Security & Lighting",
+        subtitle: "Defenses + Lamps",
+        shown: filteredDefenses.length + filteredLighting.length,
+        total: (defenses?.length ?? 0) + (lighting?.length ?? 0),
+        items: [...filteredDefenses, ...filteredLighting] as any[],
+        previewItems: previewOrFallback([...filteredDefenses, ...filteredLighting], ["Defenses", "Lighting"], 6),
+        isLoading: securityLightingStatus.loading,
+        isLoaded: securityLightingStatus.loaded,
+        error: securityLightingStatus.error,
+        preserveWhenSearching: true,
+        onOpen: onLoadSection ? () => onLoadSection("securityLighting") : null,
+        onRetry: onLoadSection ? () => onLoadSection("securityLighting") : null,
         render: () => (
           <View>
-            <View className="px-4 mt-2 mb-2">
-              <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">Fishing Pond</Text>
-              <Text className="text-[11px] text-white/35 mt-0.5">
-                {filteredFishingPond.length} / {fishingPond?.length ?? 0}
-              </Text>
-            </View>
-            <SpecialConstructionGrid
-              items={filteredFishingPond}
-              fetchDetail={fetchFishingPondDetail}
-              typeLabel="Fishing"
-              numColumns={2}
-              emptyText="No fishing pond data found. Try a different search."
-            />
-
-            <View className="px-4 mt-6 mb-2">
-              <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">Fishing Shadows</Text>
-              <Text className="text-[11px] text-white/35 mt-0.5">
-                {filteredFishingShadows.length} / {fishingShadows?.length ?? 0}
-              </Text>
-            </View>
-            <FishingShadowsGrid
-              items={filteredFishingShadows}
-              numColumns={3}
-              emptyText="No fishing shadow data found. Try a different search."
-            />
+            <SubsectionBlock title="Defenses" shown={filteredDefenses.length} total={defenses?.length ?? 0} status={defensesStatus} onRetry={onRetryCategory ? () => onRetryCategory("defenses") : undefined}>
+              <DefensesGrid items={filteredDefenses as any} numColumns={3} emptyText="No defenses found. Try a different search." />
+            </SubsectionBlock>
+            <SubsectionBlock title="Lighting" shown={filteredLighting.length} total={lighting?.length ?? 0} status={lightingStatus} onRetry={onRetryCategory ? () => onRetryCategory("lighting") : undefined}>
+              <LightingGrid items={filteredLighting as any} numColumns={3} emptyText="No lighting found. Try a different search." />
+            </SubsectionBlock>
           </View>
         ),
       },
       {
-        key: "other",
-        title: "Other",
-        subtitle: "Misc Construction",
-        shown: filteredOther.length,
-        total: otherConstruction?.length ?? 0,
-        items: filteredOther as any[],
-        previewItems: toPreviewItems(filteredOther, 6),
-        isLoading: categoryStatus.other.loading,
-        isLoaded: categoryStatus.other.loaded,
-        error: categoryStatus.other.error,
-        onRetry: onRetryCategory ? () => onRetryCategory("other") : null,
-        render: (items) => <OtherGrid items={items as any} numColumns={3} emptyText="No other construction found. Try a different search." />,
+        key: "workshopsPal",
+        title: "Workshops & Pal Facilities",
+        subtitle: "Production + Pal",
+        shown: filteredProduction.length + filteredPalConstruction.length,
+        total: (production?.length ?? 0) + (palConstruction?.length ?? 0),
+        items: [...filteredProduction, ...filteredPalConstruction] as any[],
+        previewItems: previewOrFallback([...filteredProduction, ...filteredPalConstruction], ["Production", "Pal Facilities"], 6),
+        isLoading: workshopsPalStatus.loading,
+        isLoaded: workshopsPalStatus.loaded,
+        error: workshopsPalStatus.error,
+        preserveWhenSearching: true,
+        onOpen: onLoadSection ? () => onLoadSection("workshopsPal") : null,
+        onRetry: onLoadSection ? () => onLoadSection("workshopsPal") : null,
+        render: () => (
+          <View>
+            <SubsectionBlock title="Production" shown={filteredProduction.length} total={production?.length ?? 0} status={productionStatus} onRetry={onRetryCategory ? () => onRetryCategory("production") : undefined}>
+              <ProductionGrid items={filteredProduction as any} numColumns={3} emptyText="No production found. Try a different search." />
+            </SubsectionBlock>
+            <SubsectionBlock title="Pal Facilities" shown={filteredPalConstruction.length} total={palConstruction?.length ?? 0} status={palStatus} onRetry={onRetryCategory ? () => onRetryCategory("palConstruction") : undefined}>
+              <PalGrid items={filteredPalConstruction as any} numColumns={3} emptyText="No pal construction found. Try a different search." />
+            </SubsectionBlock>
+          </View>
+        ),
+      },
+      {
+        key: "baseUtilities",
+        title: "Base Utilities",
+        subtitle: "Food + Infrastructure",
+        shown: filteredFood.length + filteredInfrastructure.length,
+        total: (food?.length ?? 0) + (infrastructure?.length ?? 0),
+        items: [...filteredFood, ...filteredInfrastructure] as any[],
+        previewItems: previewOrFallback([...filteredFood, ...filteredInfrastructure], ["Food Stations", "Infrastructure"], 6),
+        isLoading: baseUtilitiesStatus.loading,
+        isLoaded: baseUtilitiesStatus.loaded,
+        error: baseUtilitiesStatus.error,
+        preserveWhenSearching: true,
+        onOpen: onLoadSection ? () => onLoadSection("baseUtilities") : null,
+        onRetry: onLoadSection ? () => onLoadSection("baseUtilities") : null,
+        render: () => (
+          <View>
+            <SubsectionBlock title="Food" shown={filteredFood.length} total={food?.length ?? 0} status={foodStatus} onRetry={onRetryCategory ? () => onRetryCategory("food") : undefined}>
+              <FoodGrid items={filteredFood as any} numColumns={3} emptyText="No food found. Try a different search." />
+            </SubsectionBlock>
+            <SubsectionBlock title="Infrastructure" shown={filteredInfrastructure.length} total={infrastructure?.length ?? 0} status={infrastructureStatus} onRetry={onRetryCategory ? () => onRetryCategory("infrastructure") : undefined}>
+              <InfrastructureGrid items={filteredInfrastructure as any} numColumns={3} emptyText="No infrastructure found. Try a different search." />
+            </SubsectionBlock>
+          </View>
+        ),
+      },
+      {
+        key: "decorMisc",
+        title: "Decor & Misc",
+        subtitle: "Furniture + Other",
+        shown: filteredFurniture.length + filteredOther.length,
+        total: (furniture?.length ?? 0) + (otherConstruction?.length ?? 0),
+        items: [...filteredFurniture, ...filteredOther] as any[],
+        previewItems: previewOrFallback([...filteredFurniture, ...filteredOther], ["Furniture", "Other Construction"], 6),
+        isLoading: decorMiscStatus.loading,
+        isLoaded: decorMiscStatus.loaded,
+        error: decorMiscStatus.error,
+        preserveWhenSearching: true,
+        onOpen: onLoadSection ? () => onLoadSection("decorMisc") : null,
+        onRetry: onLoadSection ? () => onLoadSection("decorMisc") : null,
+        render: () => (
+          <View>
+            <SubsectionBlock title="Furniture" shown={filteredFurniture.length} total={furniture?.length ?? 0} status={furnitureStatus} onRetry={onRetryCategory ? () => onRetryCategory("furniture") : undefined}>
+              <FurnitureGrid items={filteredFurniture as any} numColumns={3} emptyText="No furniture found. Try a different search." />
+            </SubsectionBlock>
+            <SubsectionBlock title="Other" shown={filteredOther.length} total={otherConstruction?.length ?? 0} status={otherStatus} onRetry={onRetryCategory ? () => onRetryCategory("other") : undefined}>
+              <OtherGrid items={filteredOther as any} numColumns={3} emptyText="No other construction found. Try a different search." />
+            </SubsectionBlock>
+          </View>
+        ),
+      },
+      {
+        key: "storageStructures",
+        title: "Storage & Structures",
+        subtitle: "Storage + Foundations",
+        shown: filteredStorage.length + filteredFoundations.length,
+        total: (storage?.length ?? 0) + (foundations?.length ?? 0),
+        items: [...filteredStorage, ...filteredFoundations] as any[],
+        previewItems: previewOrFallback([...filteredStorage, ...filteredFoundations], ["Storage", "Foundations"], 6),
+        isLoading: storageStructuresStatus.loading,
+        isLoaded: storageStructuresStatus.loaded,
+        error: storageStructuresStatus.error,
+        preserveWhenSearching: true,
+        onOpen: onLoadSection ? () => onLoadSection("storageStructures") : null,
+        onRetry: onLoadSection ? () => onLoadSection("storageStructures") : null,
+        render: () => (
+          <View>
+            <SubsectionBlock title="Storage" shown={filteredStorage.length} total={storage?.length ?? 0} status={storageStatus} onRetry={onRetryCategory ? () => onRetryCategory("storage") : undefined}>
+              <StorageGrid items={filteredStorage as any} numColumns={3} emptyText="No storage found. Try a different search." />
+            </SubsectionBlock>
+            <SubsectionBlock title="Foundations" shown={filteredFoundations.length} total={foundations?.length ?? 0} status={foundationsStatus} onRetry={onRetryCategory ? () => onRetryCategory("foundations") : undefined}>
+              <FoundationGrid items={filteredFoundations as any} numColumns={3} emptyText="No foundations found. Try a different search." />
+            </SubsectionBlock>
+          </View>
+        ),
       },
     ];
   }, [
@@ -710,71 +765,36 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
     fishingPond,
     fishingShadows,
     otherConstruction,
+    onLoadSection,
     onRetryCategory,
   ]);
 
-  const totalCategoryCount = categories.length;
-  const loadedCategoryCount = categories.filter((category) => !!category.isLoaded).length;
   const loadingCategoryCount = categories.filter((category) => !!category.isLoading).length;
-  const failedCategoryCount = categories.filter((category) => !!category.error).length;
-  const hasSettledAll = loadedCategoryCount + failedCategoryCount === totalCategoryCount;
-  const showProgress = loadingCategoryCount > 0 || failedCategoryCount > 0;
-  const progressLabel = loadingCategoryCount > 0
-    ? `Loading Building data — ${loadedCategoryCount} of ${totalCategoryCount} categories ready`
-    : failedCategoryCount > 0
-      ? `${loadedCategoryCount} of ${totalCategoryCount} categories loaded • ${failedCategoryCount} unavailable`
-      : null;
 
-  const topContent = showProgress && progressLabel ? (
-    <View
-      className="rounded-3xl border px-3.5 py-3"
-      style={{ borderColor: "rgba(255,255,255,0.10)", backgroundColor: "rgba(255,255,255,0.04)" }}
-    >
-      <View className="flex-row items-center justify-between">
-        <View className="flex-1 pr-3">
-          <View className="flex-row items-center">
-            {loadingCategoryCount > 0 ? <ActivityIndicator size="small" /> : null}
-            <Text className="text-[12px] font-semibold text-white/85 ml-2">{progressLabel}</Text>
-          </View>
-          <Text className="text-[11px] text-white/45 mt-1">
-            {hasSettledAll
-              ? "Loaded categories stay interactive even if some sources fail."
-              : "Loaded categories are ready now. Remaining categories continue in the background."}
-          </Text>
-        </View>
-
-        {failedCategoryCount > 0 && onRetryFailed ? (
-          <Pressable
-            onPress={onRetryFailed}
-            className="px-3 py-2 rounded-2xl border border-white/10 bg-white/[0.04] active:opacity-90"
-          >
-            <Text className="text-[11px] font-semibold text-white/80">Retry Failed</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  ) : null;
-
-  const orderKey = "palworld.construction" as const;
-  const storedOrder = usePalworldDashboardOrderStore((s) => s.orders[orderKey]) as ConstructionCategoryKey[] | undefined;
+  const orderKey = "palworld.construction.sections" as const;
+  const storedOrder = usePalworldDashboardOrderStore((s) => s.orders[orderKey]) as ConstructionSectionKey[] | undefined;
   const saveOrder = usePalworldDashboardOrderStore((s) => s.setOrder);
   const reorderEnabled = !normalizedSearch;
-  const effectiveOrder = (storedOrder?.length ? storedOrder : DEFAULT_CATEGORY_ORDER) as ConstructionCategoryKey[];
+  const effectiveOrder = (storedOrder?.length ? storedOrder : DEFAULT_SECTION_ORDER) as ConstructionSectionKey[];
 
   return (
-    <PalworldDashboardGrid<ConstructionCategoryKey>
+    <PalworldDashboardGrid<ConstructionSectionKey>
       search={search}
       totalShown={totalShown}
       totalAll={totalAll}
       categories={categories}
       isLoading={loadingCategoryCount > 0}
       loadingLabel="Loading construction categories…"
+      showLoadingIndicators={false}
+      showSelectedLoadingIndicators
+      hideUnloadedCounts
+      cardActionLabel="Tap To Open"
+      summaryLabel="Construction sections"
       reorderEnabled={reorderEnabled}
-      defaultOrder={DEFAULT_CATEGORY_ORDER}
+      defaultOrder={DEFAULT_SECTION_ORDER}
       order={effectiveOrder}
       onOrderChange={(next) => saveOrder(orderKey, next as string[])}
       previewMax={3}
-      topContent={topContent}
     />
   );
 };

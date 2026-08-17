@@ -20,6 +20,10 @@ export default function PokopiaSearchInput({ value, onChangeText, placeholder }:
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="rgba(148,163,184,0.8)"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        selectionColor="#38bdf8"
         className="flex-1 ml-2 text-[13px] text-slate-100"
       />
 

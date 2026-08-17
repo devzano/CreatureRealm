@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,6 +9,7 @@ import type { PokopiaSpecialty } from "@/lib/pokemon/pokopia/specialties";
 import type { PokopiaSpecialtyDetail } from "@/lib/pokemon/pokopia/specialtyDetail";
 import BottomSheetModal from "@/components/ui/BottomSheetModal";
 import { PokopiaEmptyState, PokopiaLoadingState } from "./PokopiaContentStates";
+import PokopiaSearchInput from "./PokopiaSearchInput";
 
 type Props = {
   abilities: PokopiaAbility[];
@@ -38,6 +39,8 @@ type OpenSheetState =
   | { kind: "specialty"; item: PokopiaSpecialty }
   | null;
 
+type TraitListItem = PokopiaAbility | PokopiaSpecialty;
+
 function GridSection({
   title,
   subtitle,
@@ -46,8 +49,8 @@ function GridSection({
 }: {
   title: string;
   subtitle: string;
-  items: { id: string; name: string; imageUrl: string; pokemonCountLabel?: string }[];
-  onPress: (item: any) => void;
+  items: TraitListItem[];
+  onPress: (item: TraitListItem) => void;
 }) {
   return (
     <View className="mb-4">
@@ -120,6 +123,7 @@ export default function PokopiaTraitsContent({
 }: Props) {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [openSheet, setOpenSheet] = useState<OpenSheetState>(null);
+  const [search, setSearch] = useState("");
   const lastOpenSheet = useRef<OpenSheetState>(null);
 
   const openAbility = useCallback(
@@ -172,16 +176,57 @@ export default function PokopiaTraitsContent({
   const isLoading = displaySheet?.kind === "ability" ? selectedAbilityLoading : selectedSpecialtyLoading;
   const error = displaySheet?.kind === "ability" ? selectedAbilityError : selectedSpecialtyError;
 
-  const content = displaySheet?.kind === "ability" ? selectedAbilityDetail : selectedSpecialtyDetail;
   const title = displaySheet?.item.name ?? "—";
   const subtitle = displaySheet?.item.description ?? "";
   const imageUrl = displaySheet?.item.imageUrl ?? "";
 
   const initialLoading = abilitiesLoading || specialtiesLoading;
   const initialError = !abilities.length && abilitiesError ? abilitiesError : !specialties.length && specialtiesError ? specialtiesError : null;
+  const filteredAbilities = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return abilities;
+
+    return abilities.filter((ability) =>
+      [
+        ability.name,
+        ability.slug,
+        ability.description,
+        ability.pokemonCountLabel,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [abilities, search]);
+  const filteredSpecialties = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return specialties;
+
+    return specialties.filter((specialty) =>
+      [
+        specialty.name,
+        specialty.slug,
+        specialty.description,
+        specialty.pokemonCountLabel,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [search, specialties]);
 
   return (
     <View className="flex-1 px-2 pt-4">
+      <View className="mb-4">
+        <PokopiaSearchInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search abilities or specialties..."
+        />
+      </View>
+
       {initialLoading && !abilities.length && !specialties.length ? (
         <PokopiaLoadingState label="Loading Pokopia traits…" />
       ) : initialError ? (
@@ -194,22 +239,27 @@ export default function PokopiaTraitsContent({
           title="No traits to show"
           message="There are no Pokopia abilities or specialties available right now."
         />
+      ) : !filteredAbilities.length && !filteredSpecialties.length ? (
+        <PokopiaEmptyState
+          title="No traits found"
+          message="Try a different ability or specialty search."
+        />
       ) : (
         <>
-          {abilities.length ? (
+          {filteredAbilities.length ? (
             <GridSection
               title="Abilities"
-              subtitle={`${abilities.length} entries`}
-              items={abilities}
+              subtitle={`${filteredAbilities.length} entries`}
+              items={filteredAbilities}
               onPress={openAbility}
             />
           ) : null}
 
-          {specialties.length ? (
+          {filteredSpecialties.length ? (
             <GridSection
               title="Specialties"
-              subtitle={`${specialties.length} entries`}
-              items={specialties}
+              subtitle={`${filteredSpecialties.length} entries`}
+              items={filteredSpecialties}
               onPress={openSpecialty}
             />
           ) : null}
@@ -273,19 +323,19 @@ export default function PokopiaTraitsContent({
               </Text>
               <Text className="mt-1 text-[12px] leading-5 text-rose-100/90">{error}</Text>
             </View>
-          ) : content && displaySheet?.kind === "ability" ? (
+          ) : selectedAbilityDetail && displaySheet?.kind === "ability" ? (
             <>
               <View className="px-1 mb-2">
                 <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                  Pokémon that Teach {content.name}
+                  Pokémon that Teach {selectedAbilityDetail.name}
                 </Text>
                 <Text className="text-[11px] text-slate-500 mt-0.5">
-                  {content.pokemon.length} entries
+                  {selectedAbilityDetail.pokemon.length} entries
                 </Text>
               </View>
 
               <View className="flex-row flex-wrap -mx-1">
-                {content.pokemon.map((pokemon) => (
+                {selectedAbilityDetail.pokemon.map((pokemon) => (
                   <View key={pokemon.slug} className="w-1/3 px-1 mb-2">
                     <View className="rounded-3xl bg-slate-950 p-3 border border-slate-800 items-center">
                       <ExpoImage
@@ -324,19 +374,19 @@ export default function PokopiaTraitsContent({
                 ))}
               </View>
             </>
-          ) : content && displaySheet?.kind === "specialty" ? (
+          ) : selectedSpecialtyDetail && displaySheet?.kind === "specialty" ? (
             <>
               <View className="px-1 mb-2">
                 <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                  Pokémon with {content.name}
+                  Pokémon with {selectedSpecialtyDetail.name}
                 </Text>
                 <Text className="text-[11px] text-slate-500 mt-0.5">
-                  {content.pokemon.length} entries
+                  {selectedSpecialtyDetail.pokemon.length} entries
                 </Text>
               </View>
 
               <View className="flex-row flex-wrap -mx-1">
-                {content.pokemon.map((pokemon) => (
+                {selectedSpecialtyDetail.pokemon.map((pokemon) => (
                   <View key={pokemon.slug} className="w-1/3 px-1 mb-2">
                     <View className="rounded-3xl bg-slate-950 p-3 border border-slate-800 items-center">
                       <ExpoImage

@@ -10,6 +10,7 @@ import {
   parseLevelFromRow,
   parseNumberRawFromHash,
   dedup,
+  extractOgImageUrl,
 } from "../palworldDB";
 import { parsePossibleDropsFromHtml } from "./paldbPossibleDrops";
 import { PalActiveSkill, parseActiveSkillsFromHtml } from "./paldbActiveSkills";
@@ -95,13 +96,65 @@ export type PalDetail = {
   habitat?: {
     day?: { count: number | null; mapUrl: string | null; };
     night?: { count: number | null; mapUrl: string | null; };
+    entries?: PalHabitatMapEntry[];
   };
+};
+
+export type PalHabitatMapKind = "palpagos" | "worldTree";
+export type PalHabitatTime = "day" | "night";
+export type PalHabitatMapEntry = {
+  type: PalHabitatTime;
+  mapKind: PalHabitatMapKind;
+  mapSlug: "Palpagos_Islands" | "The_World_Tree" | null;
+  count: number | null;
+  mapUrl: string | null;
 };
 
 const DEBUG_PALDB = true;
 const DETAIL_TTL = 1000 * 60 * 10;
 const _detailCache = new Map<string, { at: number; data: PalDetail }>();
 const _detailPending = new Map<string, Promise<PalDetail>>();
+
+function escapeRegExp(value: string) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractPrimaryPalCardHtml(html: string, slug: string) {
+  const normalizedSlug = cleanKey(slug);
+  const candidates = [
+    normalizedSlug,
+    normalizedSlug.replace(/_/g, " "),
+    normalizedSlug.replace(/_/g, "%20"),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    const dataTabRe = new RegExp(
+      `<div\\b[^>]*class=["'][^"']*\\bcard\\b[^"']*\\bitemPopup\\b[^"']*["'][^>]*data-tabname=["']${escapeRegExp(candidate)}["'][^>]*>`,
+      "i"
+    );
+    const match = dataTabRe.exec(html);
+    if (!match) continue;
+
+    const start = match.index;
+    const nextCard = html.indexOf('<div class="card mt-3">', start + match[0].length);
+    const nextTabPane = html.indexOf('<div id="', start + match[0].length);
+    const endCandidates = [nextCard, nextTabPane].filter((idx) => idx > start);
+    const end = endCandidates.length > 0 ? Math.min(...endCandidates) : html.length;
+    return html.slice(start, end);
+  }
+
+  const hrefRe = new RegExp(`<a\\b[^>]*href=["']${escapeRegExp(normalizedSlug)}["'][^>]*>`, "i");
+  const hrefMatch = hrefRe.exec(html);
+  if (hrefMatch) {
+    const cardStart = html.lastIndexOf('<div class="card itemPopup"', hrefMatch.index);
+    if (cardStart >= 0) {
+      const nextCard = html.indexOf('<div class="card mt-3">', hrefMatch.index);
+      return html.slice(cardStart, nextCard > cardStart ? nextCard : html.length);
+    }
+  }
+
+  return html;
+}
 
 function extractCardBodies(html: string) {
   const cards: Array<{ title: string; chunk: string; }> = [];
@@ -870,41 +923,81 @@ function parseHabitatFromCard(cardChunk: string): PalDetail["habitat"] | undefin
     return null;
   };
 
+  const pickMapKind = (href: string): Pick<PalHabitatMapEntry, "mapKind" | "mapSlug"> | null => {
+    const h = String(href ?? "").toLowerCase();
+    if (h.includes("the_world_tree")) {
+      return { mapKind: "worldTree", mapSlug: "The_World_Tree" };
+    }
+    if (h.includes("palpagos_islands")) {
+      return { mapKind: "palpagos", mapSlug: "Palpagos_Islands" };
+    }
+    return null;
+  };
+
+  const normalizePaldbMapUrl = (href: string) => {
+    const raw = String(href ?? "").trim();
+    if (!raw) return null;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (raw.startsWith("/")) return absUrl(raw);
+    return `${BASE}/en/${raw.replace(/^\/+/, "")}`;
+  };
+
   const out: NonNullable<PalDetail["habitat"]> = {};
+  const entries: PalHabitatMapEntry[] = [];
 
   for (const l of links) {
     const hrefRaw = l.href;
     if (!hrefRaw) continue;
 
-    // Normalize to absolute URL you can open later
-    const mapUrl = absUrl(hrefRaw);
-
     const type = pickType(l.aHtml, hrefRaw);
     if (!type) continue;
 
-    const count = pickCount(l.aHtml);
+    const mapMeta = pickMapKind(hrefRaw);
+    if (!mapMeta) continue;
 
-    if (type === "day") out.day = { count, mapUrl };
-    if (type === "night") out.night = { count, mapUrl };
+    const mapUrl = normalizePaldbMapUrl(hrefRaw);
+    const count = pickCount(l.aHtml);
+    const entry: PalHabitatMapEntry = {
+      type,
+      ...mapMeta,
+      count,
+      mapUrl,
+    };
+
+    entries.push(entry);
+
+    const shouldPrefer =
+      count != null &&
+      count > 0 &&
+      ((type === "day" && (!out.day || (out.day.count ?? 0) <= 0)) ||
+        (type === "night" && (!out.night || (out.night.count ?? 0) <= 0)));
+
+    if (type === "day" && (!out.day || shouldPrefer)) out.day = { count, mapUrl };
+    if (type === "night" && (!out.night || shouldPrefer)) out.night = { count, mapUrl };
   }
 
-  if (!out.day && !out.night) return undefined;
+  if (entries.length) out.entries = entries;
+
+  if (!out.day && !out.night && !out.entries?.length) return undefined;
   return out;
 }
 
 export function parsePalDetailHtml(html: string, slug: string): PalDetail {
+  const primaryCardHtml = extractPrimaryPalCardHtml(html, slug);
   const name =
     firstMatch(
-      html,
+      primaryCardHtml,
       /<a[^>]+class="itemname"[^>]+href="[^"]+"[^>]*>\s*([^<]+)\s*<\/a>/i
-    ) ?? slug;
+    ) ??
+    firstMatch(html, /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ??
+    slug;
 
   const numberRaw =
     firstMatch(
-      html,
+      primaryCardHtml,
       /<span[^>]*class="text-white-50"[^>]*>\s*#\s*([0-9]{1,4}[A-Za-z]?)\s*<\/span>/i
     ) ??
-    firstMatch(html, /<span[^>]*>\s*#\s*([0-9]{1,4}[A-Za-z]?)\s*<\/span>/i) ??
+    firstMatch(primaryCardHtml, /<span[^>]*>\s*#\s*([0-9]{1,4}[A-Za-z]?)\s*<\/span>/i) ??
     undefined;
 
   const parsedNum = parseNumberRawFromHash(numberRaw ?? null);
@@ -912,30 +1005,25 @@ export function parsePalDetailHtml(html: string, slug: string): PalDetail {
 
   const elements = dedup(
     allMatches(
-      html,
+      primaryCardHtml,
       /palstatus_element_[^>]*>[\s\S]*?<span[^>]*>\s*([^<]+)\s*<\/span>/gi
     ).map(cleanKey)
   );
 
+  const ogImageUrl = extractOgImageUrl(html);
+
   const iconUrl =
     firstMatch(
-      html,
+      primaryCardHtml,
       /<img[^>]+src="(https?:\/\/cdn\.paldb\.cc\/[^"]+\/Pal\/Texture\/PalIcon\/[^"]+\.(?:png|jpg|jpeg|webp))"[^>]*>/i
     ) ??
     firstMatch(
-      html,
+      primaryCardHtml,
       /<img[^>]+src="(https?:\/\/cdn\.paldb\.cc\/[^"]+PalIcon[^"]+\.(?:png|jpg|jpeg|webp))"[^>]*>/i
-    );
+    ) ??
+    ogImageUrl;
 
-  const hover =
-    firstMatch(html, /data-hover="([^"]+\/cache\/[^"]+Game_Pals_hover\/[^"]+)"/i) ??
-    firstMatch(html, /data-hover="(\/cache\/[^"]+Game_Pals_hover\/[^"]+)"/i);
-
-  const directImg =
-    firstMatch(html, /(https?:\/\/paldb\.cc\/[^"']+\.(png|jpg|jpeg|webp))/i) ??
-    firstMatch(html, /(\/[^"']+\.(png|jpg|jpeg|webp))/i);
-
-  const imageUrl = hover ? absUrl(hover) : directImg ? absUrl(directImg) : null;
+  const imageUrl = ogImageUrl ? absUrl(ogImageUrl) : iconUrl ? absUrl(iconUrl) : null;
 
   const summary = parseSummaryFromHtml(html);
   const videoId = firstMatch(html, /data-video-id=["']([^"']+)["']/i) ?? null;

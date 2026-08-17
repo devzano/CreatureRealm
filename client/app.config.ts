@@ -72,6 +72,7 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: pick(iosBundleIds),
+    buildNumber: String(BUILD_NUMBER),
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       CFBundleName: pick(appNames),
@@ -82,6 +83,7 @@ const config: ExpoConfig = {
 
   android: {
     package: pick(androidPackages),
+    versionCode: BUILD_NUMBER,
     adaptiveIcon: {
       backgroundColor: "#071826",
       foregroundImage: pick(androidIcons),

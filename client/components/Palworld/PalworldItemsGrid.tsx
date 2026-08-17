@@ -10,7 +10,7 @@ import type { SphereListItem } from "@/lib/palworld/items/paldbSpheres";
 import SphereGrid from "@/components/Palworld/Items/SphereGrid";
 import type { AmmoIndexItem } from "@/lib/palworld/items/paldbAmmo";
 import AmmoGrid from "@/components/Palworld/Items/AmmoGrid";
-import type { MaterialIndexItem } from "@/lib/palworld/items/paldbMaterial";
+import type { MaterialIndexItem, MaterialWorldMapLink } from "@/lib/palworld/items/paldbMaterial";
 import MaterialGrid from "@/components/Palworld/Items/MaterialGrid";
 import type { WeaponIndexItem } from "@/lib/palworld/items/paldbWeapon";
 import WeaponGrid from "@/components/Palworld/Items/WeaponGrid";
@@ -50,6 +50,7 @@ type PalworldItemsGridProps = {
 
   search: string;
   isLoading?: boolean;
+  onOpenMaterialWorldMap?: (link: MaterialWorldMapLink) => void;
 };
 
 type CategoryKey =
@@ -145,6 +146,7 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
   armor,
   search,
   isLoading = false,
+  onOpenMaterialWorldMap,
 }) => {
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
@@ -345,7 +347,13 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
         items: filteredMaterials as any[],
         previewItems: filteredMaterials as any[],
         render: (items) => (
-          <MaterialGrid items={items as any} numColumns={3} showUnavailable={true} emptyText="No materials found. Try a different search." />
+          <MaterialGrid
+            items={items as any}
+            numColumns={3}
+            showUnavailable={true}
+            emptyText="No materials found. Try a different search."
+            onOpenWorldMap={onOpenMaterialWorldMap}
+          />
         ),
       },
       {
@@ -647,6 +655,7 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
     schematics,
 
     mountSections,
+    onOpenMaterialWorldMap,
   ]);
 
   const orderKey = "palworld.items" as const;

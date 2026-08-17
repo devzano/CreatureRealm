@@ -150,16 +150,8 @@ export default function GameDexContent<T extends ListItem>({
   renderItem,
   nestedInDashboard,
 }: Props<T>) {
-  if (loading) {
-    return (
-      <View className="flex-1 items-center justify-center">
-        <ActivityIndicator />
-        <Text className="text-slate-300 mt-2 text-sm">Loading {game.title} Pokédex…</Text>
-      </View>
-    );
-  }
-
   const totalMon = items.length;
+  const isInitialLoading = loading && items.length === 0;
   const descriptionText = isPokopia
     ? "Explore Pokopia's custom sections and track dex progress."
     : supportsAlpha
@@ -170,19 +162,28 @@ export default function GameDexContent<T extends ListItem>({
 
   const tiles = (
     <View className="px-2 pt-2">
-      <View className="flex-row flex-wrap">
-        {filteredItems.map((item) => (
-          <React.Fragment key={item.id}>{renderItem({ item })}</React.Fragment>
-        ))}
-      </View>
-
-      {filteredItems.length === 0 ? (
-        <View className="mt-10 items-center">
-          <Text className="text-sm text-slate-400">
-            {dexSearch?.trim() ? `No Pokémon found for "${dexSearch.trim()}".` : "No Pokémon match this filter yet."}
-          </Text>
+      {isInitialLoading ? (
+        <View className="mt-8 items-center justify-center rounded-3xl border border-slate-800 bg-slate-950/80 px-4 py-6">
+          <ActivityIndicator />
+          <Text className="text-slate-300 mt-2 text-sm">Loading {game.title} Pokédex…</Text>
         </View>
-      ) : null}
+      ) : (
+        <>
+          <View className="flex-row flex-wrap">
+            {filteredItems.map((item) => (
+              <React.Fragment key={item.id}>{renderItem({ item })}</React.Fragment>
+            ))}
+          </View>
+
+          {filteredItems.length === 0 ? (
+            <View className="mt-10 items-center">
+              <Text className="text-sm text-slate-400">
+                {dexSearch?.trim() ? `No Pokémon found for "${dexSearch.trim()}".` : "No Pokémon match this filter yet."}
+              </Text>
+            </View>
+          ) : null}
+        </>
+      )}
     </View>
   );
 
@@ -312,6 +313,13 @@ export default function GameDexContent<T extends ListItem>({
         </View>
       ) : null}
 
+      {loading && items.length > 0 ? (
+        <View className="mt-3 mx-2 flex-row items-center rounded-2xl border border-slate-800 bg-slate-950/70 px-3 py-2">
+          <ActivityIndicator size="small" />
+          <Text className="ml-2 text-[11px] text-slate-400">Refreshing Pokédex…</Text>
+        </View>
+      ) : null}
+
       {nestedInDashboard ? (
         tiles
       ) : (
@@ -321,11 +329,18 @@ export default function GameDexContent<T extends ListItem>({
           renderItem={renderItem}
           numColumns={2}
           ListEmptyComponent={
-            <View className="mt-10 items-center">
-              <Text className="text-sm text-slate-400">
-                {dexSearch?.trim() ? `No Pokémon found for "${dexSearch.trim()}".` : "No Pokémon match this filter yet."}
-              </Text>
-            </View>
+            isInitialLoading ? (
+              <View className="mt-8 items-center justify-center rounded-3xl border border-slate-800 bg-slate-950/80 px-4 py-6">
+                <ActivityIndicator />
+                <Text className="text-slate-300 mt-2 text-sm">Loading {game.title} Pokédex…</Text>
+              </View>
+            ) : (
+              <View className="mt-10 items-center">
+                <Text className="text-sm text-slate-400">
+                  {dexSearch?.trim() ? `No Pokémon found for "${dexSearch.trim()}".` : "No Pokémon match this filter yet."}
+                </Text>
+              </View>
+            )
           }
           contentContainerStyle={{
             paddingHorizontal: 8,

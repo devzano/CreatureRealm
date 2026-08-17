@@ -1,6 +1,7 @@
 // components/Palworld/Upgrades/MerchantsGrid.tsx
 import React, { useMemo, useState, useCallback } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import { View, Text, Pressable } from "react-native";
+import type { ViewStyle } from "react-native";
 
 import RemoteIcon from "@/components/Palworld/RemoteIcon";
 import BottomSheetModal from "@/components/ui/BottomSheetModal";
@@ -17,7 +18,7 @@ type PalMerchantsGridProps = {
   hideSearchBar?: boolean;
 };
 
-function containsFold(hay: any, needle: string) {
+function containsFold(hay: unknown, needle: string) {
   const h = safeText(hay).toLowerCase();
   const n = safeText(needle).toLowerCase();
   if (!n) return true;
@@ -33,44 +34,81 @@ function fmtPrice(n: number | null | undefined) {
   return String(Math.trunc(n));
 }
 
-function prettyHeader(v: any) {
+function fmtText(v: unknown) {
+  const s = safeText(v);
+  return s || "—";
+}
+
+function prettyHeader(v: unknown) {
   const s = safeText(v);
   if (!s) return "—";
   return s.replace(/_/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function isPositive(v: any): v is number {
+function isPositive(v: unknown): v is number {
   const n = safeNum(v);
   return n != null && n > 0;
 }
 
-type ShopSection = { shopId: string; rows: MerchantOfferRow[] };
+const MERCHANT_ORDER = new Map(
+  ["Pal Merchant", "Black Marketeer", "Wandering Merchant", "Caravan Merchant", "Medal Merchant", "Bounty Merchant", "Arena Merchant"].map(
+    (name, index) => [name, index]
+  )
+);
+
+type ShopSection = {
+  key: string;
+  merchantName: string;
+  shopId: string;
+  shopName: string;
+  shopLocation: string | null;
+  levelRange: string | null;
+  rows: MerchantOfferRow[];
+};
 
 function buildSections(rows: MerchantOfferRow[]): ShopSection[] {
-  const map = new Map<string, MerchantOfferRow[]>();
+  const map = new Map<string, ShopSection>();
 
   for (const r of rows) {
     const shopId = safeText(r.shopId);
-    if (!shopId) continue;
-    const arr = map.get(shopId);
-    if (arr) arr.push(r);
-    else map.set(shopId, [r]);
+    const merchantName = safeText(r.merchantName) || "Merchant";
+    const shopName = safeText(r.shopName) || prettyHeader(shopId) || merchantName;
+    const key = `${merchantName}__${shopId || shopName}`;
+    const existing = map.get(key);
+
+    if (existing) {
+      existing.rows.push(r);
+    } else {
+      map.set(key, {
+        key,
+        merchantName,
+        shopId,
+        shopName,
+        shopLocation: safeText(r.shopLocation) || null,
+        levelRange: safeText(r.levelRange) || null,
+        rows: [r],
+      });
+    }
   }
 
-  const sections: ShopSection[] = Array.from(map.entries()).map(([shopId, list]) => {
-    const sorted = [...list].sort((a, b) => {
+  const sections: ShopSection[] = Array.from(map.values()).map((section) => {
+    const sorted = [...section.rows].sort((a, b) => {
       const an = safeText(a.itemName).toLowerCase();
       const bn = safeText(b.itemName).toLowerCase();
       if (an < bn) return -1;
       if (an > bn) return 1;
       return 0;
     });
-    return { shopId, rows: sorted };
+    return { ...section, rows: sorted };
   });
 
   sections.sort((a, b) => {
-    const ak = safeText(a.shopId).toLowerCase();
-    const bk = safeText(b.shopId).toLowerCase();
+    const ao = MERCHANT_ORDER.get(a.merchantName) ?? 999;
+    const bo = MERCHANT_ORDER.get(b.merchantName) ?? 999;
+    if (ao !== bo) return ao - bo;
+
+    const ak = `${safeText(a.merchantName)} ${safeText(a.shopName)} ${safeText(a.shopId)}`.toLowerCase();
+    const bk = `${safeText(b.merchantName)} ${safeText(b.shopName)} ${safeText(b.shopId)}`.toLowerCase();
     if (ak < bk) return -1;
     if (ak > bk) return 1;
     return 0;
@@ -107,6 +145,10 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
         containsFold(r.itemName, q) ||
         containsFold(r.itemSlug, q) ||
         containsFold(r.shopId, q) ||
+        containsFold(r.shopName, q) ||
+        containsFold(r.shopLocation, q) ||
+        containsFold(r.levelRange, q) ||
+        containsFold(r.currencyName, q) ||
         containsFold(r.merchantName, q)
       );
     });
@@ -127,9 +169,9 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
   const gap = 10;
   const cardWPercent = 100 / numColumns;
 
-  const cardOuterStyle = useMemo(
+  const cardOuterStyle = useMemo<ViewStyle>(
     () => ({
-      width: `${cardWPercent}%` as any,
+      width: `${cardWPercent}%` as `${number}%`,
       padding: gap / 2,
     }),
     [cardWPercent]
@@ -140,18 +182,23 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
       const title = safeText(row.itemName) || safeText(row.itemSlug) || "Item";
       const icon = row.iconUrl;
 
-      const priceN = safeNum((row as any)?.price);
-      const stockN = safeNum((row as any)?.stock);
+      const priceN = safeNum(row.price);
+      const stockN = safeNum(row.stock);
       const qtyN =
-        safeNum((row as any)?.quantity) ??
-        safeNum((row as any)?.qty) ??
-        safeNum((row as any)?.count) ??
+        safeNum(row.quantity) ??
         null;
+      const currencyName = safeText(row.currencyName);
+      const currencyQuantityText = safeText(row.currencyQuantityText);
+      const quantityText = safeText(row.quantityText);
+      const offerType = safeText(row.offerType);
 
       const parts: string[] = [];
-      if (isPositive(priceN)) parts.push(`Price: ${fmtPrice(priceN)}`);
+      if (currencyName || currencyQuantityText) parts.push(`Cost: ${currencyQuantityText || fmtPrice(priceN)} ${currencyName}`.trim());
+      else if (isPositive(priceN)) parts.push(`Price: ${fmtPrice(priceN)}`);
       if (isPositive(stockN)) parts.push(`Stock: ${stockN}`);
-      if (isPositive(qtyN)) parts.push(`Qty: ${qtyN}`);
+      if (quantityText) parts.push(`Qty: ${quantityText}`);
+      else if (isPositive(qtyN)) parts.push(`Qty: ${qtyN}`);
+      if (offerType === "pal") parts.push("Pal");
 
       const key = `${safeText(row.shopId)}__${safeText(row.itemSlug) || title}__${idx}`;
 
@@ -210,6 +257,7 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
                   }}
                 >
                   {safeText(row.merchantName)}
+                  {safeText(row.shopName) ? ` • ${safeText(row.shopName)}` : ""}
                 </Text>
               ) : null}
             </View>
@@ -237,22 +285,33 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
           </View>
         ) : (
           sections.map((sec) => {
-            const headerTitle = prettyHeader(sec.shopId);
+            const subline = [sec.shopLocation, sec.levelRange, sec.shopName !== sec.merchantName ? prettyHeader(sec.shopName) : ""]
+              .filter(Boolean)
+              .join(" • ");
 
             return (
-              <View key={sec.shopId} style={{ paddingHorizontal: 12, paddingTop: 10 }}>
+              <View key={sec.key} style={{ paddingHorizontal: 12, paddingTop: 10 }}>
                 <View
                   style={{
                     flexDirection: "row",
-                    alignItems: "baseline",
+                    alignItems: "flex-start",
                     justifyContent: "space-between",
                     paddingHorizontal: 6,
                     marginBottom: 8,
                   }}
                 >
-                  <Text style={{ color: "white", fontSize: 16, fontWeight: "900" }}>{headerTitle}</Text>
-                  <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 12 }}>
-                    {sec.rows.length} item{sec.rows.length === 1 ? "" : "s"}
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                    <Text style={{ color: "white", fontSize: 16, fontWeight: "900" }} numberOfLines={1}>
+                      {sec.merchantName}
+                    </Text>
+                    {subline ? (
+                      <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+                        {subline}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 12, paddingTop: 2 }}>
+                    {sec.rows.length}
                   </Text>
                 </View>
 
@@ -300,7 +359,7 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
                 </Text>
                 <Text style={{ color: "rgba(255,255,255,0.6)", marginTop: 2 }} numberOfLines={1}>
                   {safeText(selected.merchantName)}
-                  {selected.merchantCount != null ? ` /${selected.merchantCount}` : ""}
+                  {safeText(selected.shopName) ? ` • ${safeText(selected.shopName)}` : ""}
                 </Text>
               </View>
             </View>
@@ -316,17 +375,49 @@ export default function PalMerchantsGrid(props: PalMerchantsGridProps) {
               }}
             >
               <Text style={{ color: "rgba(255,255,255,0.85)" }}>
-                Shop ID: <Text style={{ color: "white", fontWeight: "800" }}>{prettyHeader(selected.shopId)}</Text>
+                Merchant: <Text style={{ color: "white", fontWeight: "800" }}>{fmtText(selected.merchantName)}</Text>
               </Text>
-              <Text style={{ color: "rgba(255,255,255,0.85)" }}>
-                Price: <Text style={{ color: "white", fontWeight: "800" }}>{fmtPrice(selected.price)}</Text>
-              </Text>
-              <Text style={{ color: "rgba(255,255,255,0.85)" }}>
-                Stock: <Text style={{ color: "white", fontWeight: "800" }}>{fmtMaybe(selected.stock)}</Text>
-              </Text>
-              <Text style={{ color: "rgba(255,255,255,0.85)" }}>
-                Quantity: <Text style={{ color: "white", fontWeight: "800" }}>{fmtMaybe(selected.quantity)}</Text>
-              </Text>
+              {safeText(selected.shopName) ? (
+                <Text style={{ color: "rgba(255,255,255,0.85)" }}>
+                  Shop: <Text style={{ color: "white", fontWeight: "800" }}>{prettyHeader(selected.shopName)}</Text>
+                </Text>
+              ) : null}
+              {safeText(selected.shopLocation) ? (
+                <Text style={{ color: "rgba(255,255,255,0.85)" }}>
+                  Location: <Text style={{ color: "white", fontWeight: "800" }}>{safeText(selected.shopLocation)}</Text>
+                </Text>
+              ) : null}
+              {safeText(selected.levelRange) ? (
+                <Text style={{ color: "rgba(255,255,255,0.85)" }}>
+                  Level: <Text style={{ color: "white", fontWeight: "800" }}>{safeText(selected.levelRange)}</Text>
+                </Text>
+              ) : null}
+              {safeText(selected.currencyName) || safeText(selected.currencyQuantityText) ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text style={{ color: "rgba(255,255,255,0.85)" }}>Cost:</Text>
+                  {safeText(selected.currencyIconUrl) ? (
+                    <RemoteIcon uri={safeText(selected.currencyIconUrl)} size={20} />
+                  ) : null}
+                  <Text style={{ color: "white", fontWeight: "800", flex: 1 }}>
+                    {[safeText(selected.currencyQuantityText) || fmtPrice(selected.price), safeText(selected.currencyName)]
+                      .filter(Boolean)
+                      .join(" ")}
+                  </Text>
+                </View>
+              ) : null}
+              {isPositive(selected.stock) ? (
+                <Text style={{ color: "rgba(255,255,255,0.85)" }}>
+                  Stock: <Text style={{ color: "white", fontWeight: "800" }}>{fmtMaybe(selected.stock)}</Text>
+                </Text>
+              ) : null}
+              {safeText(selected.quantityText) || isPositive(selected.quantity) ? (
+                <Text style={{ color: "rgba(255,255,255,0.85)" }}>
+                  Quantity:{" "}
+                  <Text style={{ color: "white", fontWeight: "800" }}>
+                    {safeText(selected.quantityText) || fmtMaybe(selected.quantity)}
+                  </Text>
+                </Text>
+              ) : null}
             </View>
           </View>
         ) : null}

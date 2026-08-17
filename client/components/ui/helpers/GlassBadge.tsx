@@ -4,10 +4,11 @@ import LiquidGlass from '../LiquidGlass';
 
 interface GlassBadgeProps {
   label: string;
+  subLabel?: string;
   tintColor: string;
 }
 
-export default function GlassBadge({ label, tintColor }: GlassBadgeProps) {
+export default function GlassBadge({ label, subLabel, tintColor }: GlassBadgeProps) {
   return (
     <LiquidGlass
       glassEffectStyle="clear"
@@ -25,6 +26,11 @@ export default function GlassBadge({ label, tintColor }: GlassBadgeProps) {
         <Text className="text-[10px] font-semibold text-slate-100">
           {label}
         </Text>
+        {subLabel ? (
+          <Text className="mt-0.5 text-[8px] italic text-slate-400">
+            {subLabel}
+          </Text>
+        ) : null}
       </View>
     </LiquidGlass>
   );

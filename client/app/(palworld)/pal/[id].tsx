@@ -23,6 +23,7 @@ import PaldeckEntryStrip from "@/components/Palworld/PalworldDetails/EntryStrip"
 import PalworldTypeMatchups from "@/components/Palworld/PalworldDetails/TypeMatchups";
 import PalOverviewSection from "@/components/Palworld/PalworldDetails/OverviewSection";
 import PalActiveSkillsSection from "@/components/Palworld/PalworldDetails/ActiveSkillsSection";
+import PalPassiveSkillsSection from "@/components/Palworld/PalworldDetails/PassiveSkillsSection";
 import { elementHex, normalizeElementKey } from "@/lib/palworld/palworldDB";
 import PalOthersSection from "@/components/Palworld/PalworldDetails/OthersSection";
 import PalTribesSection from "@/components/Palworld/PalworldDetails/TribesSection";
@@ -75,6 +76,7 @@ function computePalworldMatchups(elements: string[]) {
 
 const KEY_STATS_WANTED = new Set(["Health", "Food", "Attack", "Defense", "Work Speed", "Size", "Rarity"]);
 const KEY_STATS_ORDER = ["Size", "Rarity", "Health", "Food", "Attack", "Defense", "Work Speed"];
+const EMPTY_PASSIVE_SKILL_NAMES: string[] = [];
 
 function buildImportantStats(statsRows: NonNullable<PalDetail["statsRows"]>) {
   const filtered = statsRows.filter((r) => KEY_STATS_WANTED.has(r.key));
@@ -332,12 +334,27 @@ export default function PalworldPalDetailScreen() {
   });
 
   const toggleFavorite = usePalworldCollectionStore((s) => s.toggleFavorite);
+  const passiveSkillNames = usePalworldCollectionStore((s) => {
+    const key = String(dexId ?? "").trim();
+    if (!key) return EMPTY_PASSIVE_SKILL_NAMES;
+    return s.entries[key]?.passiveSkillNames ?? EMPTY_PASSIVE_SKILL_NAMES;
+  });
+  const setPassiveSkillNames = usePalworldCollectionStore((s) => s.setPassiveSkillNames);
 
   const onToggleFavorite = useCallback(() => {
     const key = String(dexId ?? "").trim();
     if (!key) return;
     toggleFavorite(key);
   }, [dexId, toggleFavorite]);
+
+  const onSetPassiveSkillNames = useCallback(
+    (names: string[]) => {
+      const key = String(dexId ?? "").trim();
+      if (!key) return;
+      setPassiveSkillNames(key, names);
+    },
+    [dexId, setPassiveSkillNames]
+  );
 
   const title = useMemo(() => (data ? capitalize(data.name) : "Pal Detail"), [data]);
 
@@ -535,7 +552,12 @@ export default function PalworldPalDetailScreen() {
         onSelect={onSelectVariant}
       />
 
-      <PalMapSheet visible={isMapSheetOpen} onRequestClose={() => setIsMapSheetOpen(false)} palCode={palCode} />
+      <PalMapSheet
+        visible={isMapSheetOpen}
+        onRequestClose={() => setIsMapSheetOpen(false)}
+        palCode={palCode}
+        habitat={data.habitat}
+      />
 
       <View className="mb-1">
         <PalHeroGallery data={data} subtitle={subtitle} accent={accent} />
@@ -558,6 +580,7 @@ export default function PalworldPalDetailScreen() {
         importantStats={importantStats}
       />
       <PalActiveSkillsSection activeSkills={activeSkills} />
+      <PalPassiveSkillsSection selectedNames={passiveSkillNames} onSetSelectedNames={onSetPassiveSkillNames} />
       <PalTribesSection tribes={data.tribes ?? []} />
       <PalSpawnerSection spawner={data.spawner ?? []} />
       <PalOthersSection others={others} />

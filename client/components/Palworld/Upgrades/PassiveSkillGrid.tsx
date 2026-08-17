@@ -18,6 +18,7 @@ type PassiveSkillsGridProps = {
 };
 
 function ringForRank(rank: number) {
+  if (rank >= 5) return "border-cyan-300/60";
   if (rank >= 4) return "border-amber-300/60";
   if (rank === 3) return "border-violet-300/60";
   if (rank === 2) return "border-sky-300/60";
@@ -25,10 +26,9 @@ function ringForRank(rank: number) {
 }
 
 function rankLabel(rank: number) {
-  if (rank >= 4) return "Rank 4";
-  if (rank === 3) return "Rank 3";
-  if (rank === 2) return "Rank 2";
-  return "Rank 1";
+  const normalizedRank = Number(rank);
+  if (!Number.isFinite(normalizedRank) || normalizedRank <= 0) return "Rank —";
+  return `Rank ${Math.trunc(normalizedRank)}`;
 }
 
 function SkillTile({

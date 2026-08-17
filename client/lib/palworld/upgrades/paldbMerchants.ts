@@ -1,100 +1,188 @@
-// lib/palworld/paldbMerchants.ts
+// lib/palworld/upgrades/paldbMerchants.ts
 //
-// Parses https://paldb.cc/en/Merchant HTML into structured merchant/shop inventory rows.
-// No DOM dependency required (regex-based) so it works in RN, Node, etc.
+// Parses current PalDB merchant pages into structured rows for the Upgrades dashboard.
+// PalDB no longer exposes one aggregate /Merchant table, so this fetches each merchant page.
 
 import { absUrl, cleanKey, firstMatch, htmlToText } from "@/lib/palworld/palworldDB";
 
+export type MerchantOfferType = "item" | "pal";
+
 export type MerchantOfferRow = {
-  merchantName: string;         // "Wandering Merchant"
-  merchantCount: number | null; // from "Wandering Merchant /318" => 318
+  merchantName: string;
+  merchantCount: number | null;
+  merchantSlug?: string;
 
-  // Item
-  itemName: string;             // visible name in <a>
-  itemSlug: string;             // href="Pal_Sphere" => "Pal_Sphere"
-  iconUrl: string | null;       // img src
-  hoverRef: string | null;      // data-hover attribute (sometimes "?s=Items%2F...")
+  shopId: string;
+  shopName?: string;
+  shopLocation?: string | null;
+  levelRange?: string | null;
+  offerType?: MerchantOfferType;
 
-  quantity: number | null;      // <small class="itemQuantity">1</small>
-  stock: number | null;         // parses "Stock: 500" if present
+  itemName: string;
+  itemSlug: string;
+  iconUrl: string | null;
+  hoverRef: string | null;
+  quantity: number | null;
+  quantityText?: string | null;
+  stock: number | null;
 
-  // Pricing
-  price: number | null;         // from price <td>, if numeric
-
-  // PalDB shop grouping id (LAST column)
-  shopId: string;               // e.g. "Village_Shop_1" or "Vagrant_Trader_1_1"
+  price: number | null;
+  currencyName?: string | null;
+  currencySlug?: string | null;
+  currencyIconUrl?: string | null;
+  currencyHoverRef?: string | null;
+  currencyQuantity?: number | null;
+  currencyQuantityText?: string | null;
 };
 
 export type MerchantBlock = {
   merchantName: string;
   merchantCount: number | null;
+  merchantSlug?: string;
+  shopId?: string;
+  shopName?: string;
+  shopLocation?: string | null;
+  levelRange?: string | null;
   offers: MerchantOfferRow[];
 };
 
-const MERCHANT_URL = "https://paldb.cc/en/Merchant";
+type MerchantPageDescriptor = {
+  slug: string;
+  merchantName: string;
+  offerType: MerchantOfferType;
+};
 
-function safeStr(v: any): string {
+const MERCHANT_BASE_URL = "https://paldb.cc/en";
+
+const MERCHANT_PAGES: MerchantPageDescriptor[] = [
+  { slug: "Pal_Merchant", merchantName: "Pal Merchant", offerType: "pal" },
+  { slug: "Black_Marketeer", merchantName: "Black Marketeer", offerType: "pal" },
+  { slug: "Wandering_Merchant", merchantName: "Wandering Merchant", offerType: "item" },
+  { slug: "Caravan_Merchant", merchantName: "Caravan Merchant", offerType: "item" },
+  { slug: "Medal_Merchant", merchantName: "Medal Merchant", offerType: "item" },
+  { slug: "Bounty_Merchant", merchantName: "Bounty Merchant", offerType: "item" },
+  { slug: "Arena_Merchant", merchantName: "Arena Merchant", offerType: "item" },
+];
+
+function safeStr(v: unknown): string {
   return cleanKey(String(v ?? ""));
 }
 
-function safeNum(v: any): number | null {
+function safeNum(v: unknown): number | null {
   const s = safeStr(v);
   if (!s) return null;
 
-  // allow commas: "1,200"
   const n = Number(s.replace(/,/g, ""));
   return Number.isFinite(n) ? n : null;
 }
 
-function parseHeader(headerHtml: string): { name: string; count: number | null } {
+function parseLeadingNumber(v: unknown): number | null {
+  const s = safeStr(v).replace(/,/g, "");
+  const m = s.match(/^([0-9]+(?:\.[0-9]+)?)/);
+  if (!m) return null;
+
+  const n = Number(m[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseHeader(headerHtml: string, fallbackName = "Merchant"): { name: string; count: number | null } {
   const text = safeStr(htmlToText(headerHtml ?? ""));
-  // Examples:
-  // "Wandering Merchant /318"
-  // "Wandering Merchant / 318"
   const m = text.match(/^(.+?)(?:\s*\/\s*(\d+))?\s*$/);
-  if (!m) return { name: text || "Merchant", count: null };
+  if (!m) return { name: text || fallbackName, count: null };
 
-  const name = safeStr(m[1] ?? "") || "Merchant";
-  const count = m[2] ? safeNum(m[2]) : null;
-
-  return { name, count };
+  return {
+    name: safeStr(m[1]) || fallbackName,
+    count: m[2] ? safeNum(m[2]) : null,
+  };
 }
 
-function parseStockFromText(text: string): number | null {
-  const s = safeStr(text);
-  const m = s.match(/\bstock\s*:\s*([0-9][0-9,]*)\b/i);
-  return m ? safeNum(m[1]) : null;
+function prettyShopId(name: string): string {
+  return safeStr(name)
+    .replace(/\s+Shop$/i, "")
+    .replace(/\s+/g, "_");
 }
 
-function parseQuantityFromItemCell(itemCellHtml: string): number | null {
-  const q =
-    firstMatch(
-      itemCellHtml,
-      /<small[^>]*class=["'][^"']*\bitemQuantity\b[^"']*["'][^>]*>\s*([^<]+)\s*<\/small>/i
-    ) ??
-    firstMatch(
-      itemCellHtml,
-      /<small[^>]*class=['"][^'"]*\bitemQuantity\b[^'"]*['"][^>]*>\s*([^<]+)\s*<\/small>/i
-    );
+function displayShopName(name: string, descriptor: MerchantPageDescriptor): string {
+  let s = safeStr(name)
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\s+Shop$/i, "")
+    .replace(/\s+00$/i, "")
+    .replace(/\s+0([1-9])$/i, " $1")
+    .trim();
 
-  return q ? safeNum(q) : null;
-}
-
-function parseItemAnchor(itemCellHtml: string) {
-  // Prefer anchor with itemname class
-  const aHtml =
-    firstMatch(itemCellHtml, /(<a[^>]*class=["'][^"']*\bitemname\b[^"']*["'][\s\S]*?<\/a>)/i) ??
-    firstMatch(itemCellHtml, /(<a[^>]*>[\s\S]*?<\/a>)/i);
-
-  if (!aHtml) {
-    const fallbackName = safeStr(htmlToText(itemCellHtml));
-    return {
-      itemSlug: "",
-      itemName: fallbackName || "",
-      iconUrl: null as string | null,
-      hoverRef: null as string | null,
-    };
+  if (descriptor.merchantName === "Pal Merchant") {
+    s = s.replace(/^Black Marketeer\s+/i, "").trim();
+  } else if (descriptor.merchantName === "Black Marketeer") {
+    s = s.replace(/^Black Marketeer\s+/i, "").trim();
   }
+
+  return s || descriptor.merchantName;
+}
+
+function extractTabPane(html: string, id: string): string | null {
+  const startRe = new RegExp(`<div\\s+id=["']${id}["'][^>]*class=["'][^"']*\\btab-pane\\b[^"']*["'][^>]*>`, "i");
+  const start = html.search(startRe);
+  if (start < 0) return null;
+
+  const rest = html.slice(start);
+  const next = rest.slice(1).search(/<div\s+id=["'][^"']+["'][^>]*class=["'][^"']*\btab-pane\b[^"']*["'][^>]*>/i);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+}
+
+function preferredTabId(html: string, descriptor: MerchantPageDescriptor): string | null {
+  const tabs = Array.from(
+    html.matchAll(/<button[^>]*data-bs-target=["']#([^"']+)["'][\s\S]*?<\/button>/gi)
+  ).map((m) => safeStr(m[1]));
+
+  const byType = descriptor.offerType === "pal" ? tabs.find((id) => /shop$/i.test(id)) : tabs.find((id) => /shop/i.test(id));
+  return byType || tabs[0] || null;
+}
+
+function getRelevantHtml(html: string, descriptor: MerchantPageDescriptor): string {
+  const tabId = preferredTabId(html, descriptor);
+  if (!tabId) return html;
+
+  return extractTabPane(html, tabId) ?? html;
+}
+
+function splitCardHeaderSections(html: string): Array<{ headerHtml: string; chunk: string }> {
+  const headerRe = /<h5\s+[^>]*class=["'][^"']*\bcard-header\b[^"']*["'][^>]*>([\s\S]*?)<\/h5>/gi;
+  const headers = Array.from(html.matchAll(headerRe));
+  const out: Array<{ headerHtml: string; chunk: string }> = [];
+
+  for (let i = 0; i < headers.length; i++) {
+    const h = headers[i];
+    const start = typeof h.index === "number" ? h.index : 0;
+    const end = i + 1 < headers.length && typeof headers[i + 1].index === "number" ? (headers[i + 1].index as number) : html.length;
+    out.push({ headerHtml: h[1] ?? "", chunk: html.slice(start, end) });
+  }
+
+  return out;
+}
+
+function splitColBlocks(html: string): string[] {
+  const starts = Array.from(html.matchAll(/<div\s+class=["']col["'][^>]*>/gi))
+    .map((m) => m.index ?? -1)
+    .filter((idx) => idx >= 0);
+
+  if (!starts.length) return [];
+
+  return starts.map((start, idx) => html.slice(start, starts[idx + 1] ?? html.length));
+}
+
+function parseAnchor(html: string): {
+  slug: string;
+  name: string;
+  iconUrl: string | null;
+  hoverRef: string | null;
+} | null {
+  const aHtml =
+    firstMatch(html, /(<a[^>]*class=["'][^"']*\bitemname\b[^"']*["'][\s\S]*?<\/a>)/i) ??
+    firstMatch(html, /(<a[^>]*data-pal-id=["'][^"']+["'][\s\S]*?<\/a>)/i) ??
+    firstMatch(html, /(<a[^>]*>[\s\S]*?<\/a>)/i);
+
+  if (!aHtml) return null;
 
   const href = firstMatch(aHtml, /\bhref=["']([^"']+)["']/i) ?? "";
   const hoverRef = firstMatch(aHtml, /\bdata-hover=["']([^"']+)["']/i);
@@ -103,132 +191,176 @@ function parseItemAnchor(itemCellHtml: string) {
     firstMatch(aHtml, /\bdata-src=["']([^"']+)["']/i) ??
     null;
 
-  const itemName = safeStr(htmlToText(aHtml));
+  const name = safeStr(htmlToText(aHtml));
+  if (!name && !href) return null;
 
   return {
-    itemSlug: safeStr(href),
-    itemName: safeStr(itemName),
+    slug: safeStr(href),
+    name,
     iconUrl: imgSrc ? absUrl(imgSrc) : null,
     hoverRef: hoverRef ? safeStr(hoverRef) : null,
   };
 }
 
-function splitLooseRows(tableOrChunkHtml: string): string[] {
-  const s = String(tableOrChunkHtml ?? "");
-  if (!s) return [];
-  return Array.from(s.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<tr\b|<\/tbody\b|<\/table\b|$)/gi)).map((m) => m[1] ?? "");
+function parseQuantityText(html: string): string | null {
+  const raw = firstMatch(
+    html,
+    /<small[^>]*class=["'][^"']*\bitemQuantity\b[^"']*["'][^>]*>\s*([\s\S]*?)\s*<\/small>/i
+  );
+  const text = raw ? safeStr(htmlToText(raw)) : "";
+  return text || null;
 }
 
-function splitLooseTds(trInnerHtml: string): string[] {
-  const s = String(trInnerHtml ?? "");
-  if (!s) return [];
-  return Array.from(s.matchAll(/<td\b[^>]*>([\s\S]*?)(?=<td\b|<\/tr\b|$)/gi)).map((m) => m[1] ?? "");
+function firstImageUrl(html: string): string | null {
+  const imgSrc =
+    firstMatch(html, /\bsrc=["']([^"']+)["']/i) ??
+    firstMatch(html, /\bdata-src=["']([^"']+)["']/i) ??
+    null;
+
+  return imgSrc ? absUrl(imgSrc) : null;
 }
 
-export function parsePaldbMerchantPageHtml(html: string): MerchantBlock[] {
-  const src = String(html ?? "");
-  if (!src.trim()) return [];
+function removeFirstQuantity(html: string): string {
+  return html.replace(/<small[^>]*class=["'][^"']*\bitemQuantity\b[^"']*["'][^>]*>[\s\S]*?<\/small>/i, "");
+}
 
-  const headerRe = /<(?:div|h[1-6])\s+[^>]*class=["'][^"']*\bcard-header\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|h[1-6])>/gi;
-  const headers = Array.from(src.matchAll(headerRe));
-  if (!headers.length) return [];
+function parseShopLocation(chunk: string): string | null {
+  const beforeForm = chunk.split(/<form\b/i)[0] ?? chunk;
+  const bodies = Array.from(beforeForm.matchAll(/<div[^>]*class=["'][^"']*\bcard-body\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi))
+    .map((m) => safeStr(htmlToText(m[1] ?? "")))
+    .filter(Boolean);
 
-  const blocks: MerchantBlock[] = [];
+  const location = bodies.find((text) => !/^search$/i.test(text) && !/^stats$/i.test(text));
+  return location ?? null;
+}
 
-  for (let i = 0; i < headers.length; i++) {
-    const h = headers[i];
-    const headerInner = h[1] ?? "";
-    const start = typeof h.index === "number" ? h.index : 0;
-    const end = i + 1 < headers.length && typeof headers[i + 1].index === "number" ? (headers[i + 1].index as number) : src.length;
+function parseLevelRange(chunk: string): string | null {
+  const text = safeStr(htmlToText(chunk));
+  const m = text.match(/\bLevel\s+[0-9]+(?:\s*[–-]\s*[0-9]+)?\b/i);
+  return m ? safeStr(m[0]) : null;
+}
 
-    const chunk = src.slice(start, end);
+function parseOfferCol(
+  colHtml: string,
+  descriptor: MerchantPageDescriptor,
+  shop: { shopId: string; shopName: string; shopCount: number | null; shopLocation: string | null; levelRange: string | null }
+): MerchantOfferRow | null {
+  const priceSpan = firstMatch(colHtml, /(<span[^>]*class=["'][^"']*\bfloat-end\b[^"']*["'][\s\S]*?<\/span>)/i);
+  const mainHtml = priceSpan ? colHtml.replace(priceSpan, "") : colHtml;
+  const itemAnchor = parseAnchor(mainHtml);
 
-    const tableHtml = firstMatch(chunk, /<table\b[\s\S]*?<\/table>/i);
-    if (!tableHtml) continue;
+  if (!itemAnchor?.name) return null;
 
-    const { name: merchantName, count: merchantCount } = parseHeader(headerInner);
+  const quantityText = parseQuantityText(mainHtml);
+  const currencyAnchor = priceSpan ? parseAnchor(removeFirstQuantity(priceSpan)) : null;
+  const currencyQuantityText = priceSpan ? parseQuantityText(priceSpan) : null;
 
-    const offers: MerchantOfferRow[] = [];
+  return {
+    merchantName: descriptor.merchantName,
+    merchantCount: shop.shopCount,
+    merchantSlug: descriptor.slug,
+    shopId: shop.shopId,
+    shopName: shop.shopName,
+    shopLocation: shop.shopLocation,
+    levelRange: shop.levelRange,
+    offerType: descriptor.offerType,
+    itemName: itemAnchor.name,
+    itemSlug: itemAnchor.slug,
+    iconUrl: itemAnchor.iconUrl ?? firstImageUrl(colHtml),
+    hoverRef: itemAnchor.hoverRef,
+    quantity: parseLeadingNumber(quantityText),
+    quantityText,
+    stock: null,
+    price: parseLeadingNumber(currencyQuantityText),
+    currencyName: currencyAnchor?.name ?? null,
+    currencySlug: currencyAnchor?.slug ?? null,
+    currencyIconUrl: currencyAnchor?.iconUrl ?? null,
+    currencyHoverRef: currencyAnchor?.hoverRef ?? null,
+    currencyQuantity: parseLeadingNumber(currencyQuantityText),
+    currencyQuantityText,
+  };
+}
 
-    const rows = splitLooseRows(tableHtml);
-    for (const rowInner of rows) {
-      if (/<th\b/i.test(rowInner)) continue;
+function dedupeRows(rows: MerchantOfferRow[]): MerchantOfferRow[] {
+  const seen = new Set<string>();
+  const out: MerchantOfferRow[] = [];
 
-      const tds = splitLooseTds(rowInner);
-      if (tds.length < 3) continue;
+  for (const row of rows) {
+    const key = [
+      row.merchantName,
+      row.shopId,
+      row.itemSlug,
+      row.itemName,
+      row.quantityText ?? "",
+      row.currencySlug ?? "",
+      row.currencyQuantityText ?? "",
+    ].join("||");
 
-      const itemCell = tds[0] ?? "";
-      const priceCellText = safeStr(htmlToText(tds[1] ?? ""));
-
-      const stockFromTd = tds.length >= 4 ? parseStockFromText(htmlToText(tds[2] ?? "")) : null;
-      const stockFromItem = parseStockFromText(htmlToText(itemCell));
-      const stock = stockFromTd ?? stockFromItem;
-
-      const idCellText = safeStr(htmlToText(tds[tds.length - 1] ?? ""));
-      const shopId = safeStr(idCellText);
-      if (!shopId) continue;
-
-      const { itemSlug, itemName, iconUrl, hoverRef } = parseItemAnchor(itemCell);
-      const quantity = parseQuantityFromItemCell(itemCell);
-      const price = safeNum(priceCellText);
-
-      offers.push({
-        merchantName,
-        merchantCount,
-        itemName,
-        itemSlug,
-        iconUrl,
-        hoverRef,
-        quantity,
-        stock,
-        price,
-        shopId,
-      });
-    }
-
-    if (!offers.length) continue;
-
-    const seenOffer = new Set<string>();
-    const dedupOffers: MerchantOfferRow[] = [];
-    for (const o of offers) {
-      const key = [
-        o.merchantName,
-        o.merchantCount ?? "",
-        o.shopId,
-        o.itemSlug,
-        o.itemName,
-        o.price ?? "",
-        o.quantity ?? "",
-        o.stock ?? "",
-      ].join("||");
-
-      if (seenOffer.has(key)) continue;
-      seenOffer.add(key);
-      dedupOffers.push(o);
-    }
-
-    blocks.push({ merchantName, merchantCount, offers: dedupOffers });
-  }
-
-  const seenBlock = new Set<string>();
-  const out: MerchantBlock[] = [];
-  for (const b of blocks) {
-    const key = `${b.merchantName}__${b.merchantCount ?? ""}`;
-    if (seenBlock.has(key)) continue;
-    seenBlock.add(key);
-    out.push(b);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
   }
 
   return out;
 }
 
-export function parsePaldbMerchantOffers(html: string): MerchantOfferRow[] {
-  const blocks = parsePaldbMerchantPageHtml(html);
-  return blocks.flatMap((b) => b.offers);
+export function parsePaldbMerchantPageHtml(html: string, descriptor?: MerchantPageDescriptor): MerchantBlock[] {
+  const src = String(html ?? "");
+  if (!src.trim()) return [];
+
+  const page = descriptor ?? {
+    slug: "Merchant",
+    merchantName: "Merchant",
+    offerType: "item" as MerchantOfferType,
+  };
+  const relevant = getRelevantHtml(src, page);
+  const sections = splitCardHeaderSections(relevant);
+  const blocks: MerchantBlock[] = [];
+
+  for (const section of sections) {
+    const { name: parsedShopName, count } = parseHeader(section.headerHtml, page.merchantName);
+    const colBlocks = splitColBlocks(section.chunk);
+    if (!colBlocks.length) continue;
+
+    const shopNameRaw = safeStr(parsedShopName) || page.merchantName;
+    const shop = {
+      shopId: prettyShopId(shopNameRaw),
+      shopName: displayShopName(shopNameRaw, page),
+      shopCount: count,
+      shopLocation: page.offerType === "item" ? parseShopLocation(section.chunk) : null,
+      levelRange: page.offerType === "pal" ? parseLevelRange(section.chunk) : null,
+    };
+
+    const rows = dedupeRows(
+      colBlocks
+        .map((col) => parseOfferCol(col, page, shop))
+        .filter((row): row is MerchantOfferRow => Boolean(row))
+    );
+
+    if (!rows.length) continue;
+
+    blocks.push({
+      merchantName: page.merchantName,
+      merchantCount: count,
+      merchantSlug: page.slug,
+      shopId: shop.shopId,
+      shopName: shop.shopName,
+      shopLocation: shop.shopLocation,
+      levelRange: shop.levelRange,
+      offers: rows,
+    });
+  }
+
+  return blocks;
 }
 
-export async function fetchMerchantOffers(): Promise<MerchantOfferRow[]> {
-  const res = await fetch(MERCHANT_URL, {
+export function parsePaldbMerchantOffers(html: string, descriptor?: MerchantPageDescriptor): MerchantOfferRow[] {
+  return parsePaldbMerchantPageHtml(html, descriptor).flatMap((block) => block.offers);
+}
+
+async function fetchMerchantPage(descriptor: MerchantPageDescriptor): Promise<MerchantBlock[]> {
+  const url = `${MERCHANT_BASE_URL}/${descriptor.slug}`;
+  const res = await fetch(url, {
     method: "GET",
     headers: {
       Accept: "text/html,application/xhtml+xml",
@@ -236,25 +368,31 @@ export async function fetchMerchantOffers(): Promise<MerchantOfferRow[]> {
   });
 
   if (!res.ok) {
-    throw new Error(`paldbMerchants: HTTP ${res.status} fetching ${MERCHANT_URL}`);
+    throw new Error(`paldbMerchants: HTTP ${res.status} fetching ${url}`);
   }
 
   const html = await res.text();
-  return parsePaldbMerchantOffers(html);
+  return parsePaldbMerchantPageHtml(html, descriptor);
 }
 
 export async function fetchMerchantBlocks(): Promise<MerchantBlock[]> {
-  const res = await fetch(MERCHANT_URL, {
-    method: "GET",
-    headers: {
-      Accept: "text/html,application/xhtml+xml",
-    },
-  });
+  const results = await Promise.all(
+    MERCHANT_PAGES.map(async (descriptor) => {
+      try {
+        return await fetchMerchantPage(descriptor);
+      } catch (error) {
+        if (__DEV__) {
+          console.warn(`[PalDB Merchants] Failed ${descriptor.slug}`, error);
+        }
+        return [] as MerchantBlock[];
+      }
+    })
+  );
 
-  if (!res.ok) {
-    throw new Error(`paldbMerchants: HTTP ${res.status} fetching ${MERCHANT_URL}`);
-  }
+  return results.flat();
+}
 
-  const html = await res.text();
-  return parsePaldbMerchantPageHtml(html);
+export async function fetchMerchantOffers(): Promise<MerchantOfferRow[]> {
+  const blocks = await fetchMerchantBlocks();
+  return dedupeRows(blocks.flatMap((block) => block.offers));
 }

@@ -20,7 +20,7 @@ import { absUrl, cleanKey, firstMatch, htmlToText } from "@/lib/palworld/palworl
 // Types
 // -----------------------------
 
-export type PassiveSkillTag = "Pal" | "RarePal" | "Unknown";
+export type PassiveSkillTag = "Pal" | "RarePal" | "World Tree" | "Mutation" | "Unknown";
 
 export type PassiveSkillPalRef = {
   slug: string;
@@ -61,21 +61,114 @@ function decodeHtmlEntities(s: string) {
     .replace(/&quot;/g, '"')
     .replace(/&#34;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&rsquo;/g, "’")
+    .replace(/&lsquo;/g, "‘")
+    .replace(/&rdquo;/g, "”")
+    .replace(/&ldquo;/g, "“")
     .replace(/&amp;/g, "&")
     .replace(/&#38;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&#60;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&#62;/g, ">");
+    .replace(/&#62;/g, ">")
+    .replace(/&ndash;/g, "–")
+    .replace(/&mdash;/g, "—")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = Number.parseInt(String(hex), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#([0-9]+);/g, (_, num) => {
+      const code = Number.parseInt(String(num), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    });
 }
 
 function normalizeTooltipText(s: string) {
   return String(s ?? "")
-    // underscores -> spaces
-    .replace(/_/g, " ")
     // collapse extra whitespace that can result
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function stripNoisyAttributes(html: string) {
+  return String(html ?? "")
+    .replace(/\sdata-bs-title="[^"]*"/gi, "")
+    .replace(/\sdata-bs-title='[^']*'/gi, "")
+    .replace(/\sdata-hover="[^"]*"/gi, "")
+    .replace(/\sdata-hover='[^']*'/gi, "")
+    .replace(/\stitle="[^"]*"/gi, "")
+    .replace(/\stitle='[^']*'/gi, "");
+}
+
+function cleanVisibleEffectText(bodyHtml: string) {
+  const normalizedHtml = stripNoisyAttributes(decodeHtmlEntities(bodyHtml))
+    .replace(/<NumBlue_\d+>/gi, " ")
+    .replace(/<\/>/g, " ")
+    .replace(/<\/a>/gi, "</span>");
+
+  return cleanKey(htmlToText(normalizedHtml).replace(/\n{2,}/g, "\n"));
+}
+
+function humanizePassiveStatName(value: string) {
+  const raw = String(value ?? "").trim();
+  const withoutScope = raw.replace(/\s*\((?:ToSelf|None|ToTrainer|ToPal)\)\s*/gi, " ").trim();
+
+  const overrides: Array<[RegExp, string]> = [
+    [/^FullStomatch[_\s]+Decrease$/i, "Hunger"],
+    [/^Sanity[_\s]+Decrease$/i, "SAN loss"],
+    [/^MoveSpeed$/i, "Movement Speed"],
+    [/^WorkSpeed$/i, "Work Speed"],
+    [/^LifeSteal$/i, "Life Steal"],
+    [/^RideJumpCount[_\s]+Increase$/i, "Mounted Jump Count"],
+    [/^DropItem[_\s]+Boost$/i, "Drop Items"],
+    [/^ElementBoost[_\s]+(.+)$/i, "$1 attack damage"],
+    [/^ElementResist[_\s]+(.+)$/i, "$1 resistance"],
+    [/^WorkSuitabilityAdd[_\s]+Rank[_\s]+(.+)$/i, "$1 Work Suitability"],
+  ];
+
+  for (const [pattern, replacement] of overrides) {
+    if (pattern.test(withoutScope)) {
+      return cleanKey(withoutScope.replace(pattern, replacement).replace(/_/g, " "));
+    }
+  }
+
+  return cleanKey(
+    withoutScope
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .replace(/_/g, " ")
+  );
+}
+
+function cleanTooltipEffectText(tooltipText: string | null) {
+  const source = String(tooltipText ?? "").trim();
+  if (!source) return null;
+
+  const normalized = source
+    .replace(/\bWorldTreeDecayImmunity\s*[+-]?\d+(?:\.\d+)?%?\s*\([^)]*\)/gi, "")
+    .replace(/\bWeight\s+[0-9][0-9,]*\b/gi, "")
+    .replace(/\bRarePal\b|\bWorld Tree\b|\bMutation\b|\bPal\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!normalized) return null;
+
+  const effectMatches = Array.from(
+    normalized.matchAll(/([A-Za-z][A-Za-z0-9_]*(?:\s*\([^)]*\))?)\s*([+-]?\d+(?:\.\d+)?%?)/g)
+  );
+
+  if (!effectMatches.length) {
+    return cleanKey(normalized.replace(/_/g, " ")) || null;
+  }
+
+  const lines = effectMatches
+    .map((match) => {
+      const label = humanizePassiveStatName(match[1] ?? "");
+      const amount = cleanKey(match[2] ?? "");
+      return label && amount ? `${label} ${amount}` : "";
+    })
+    .filter(Boolean);
+
+  return lines.length ? lines.join("\n") : null;
 }
 
 function toIntOrNull(v: string | null | undefined): number | null {
@@ -109,12 +202,14 @@ function splitCols(gridHtml: string): string[] {
   if (!s) return [];
   // Safe-ish split: each skill is in <div class="col"> ... </div>
   // We'll keep the chunk raw until the next <div class="col">
-  return s.split(/<div class="col">/i).slice(1).map((chunk) => `<div class="col">${chunk}`);
+  return s.split(/<div\s+class=["']col["']>/i).slice(1).map((chunk) => `<div class="col">${chunk}`);
 }
 
 function extractCardBodyHtml(colHtml: string): string | null {
-  // <div class="p-2"> ... </div>
-  return firstMatch(colHtml, /<div class="p-2">\s*([\s\S]*?)\s*<\/div>\s*<\/div>/i);
+  const match = colHtml.match(/<div\s+class=["'][^"']*\bp-2\b[^"']*["'][^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/i);
+  if (match?.[1]) return match[1];
+
+  return firstMatch(colHtml, /<div\s+class=["'][^"']*\bp-2\b[^"']*["'][^>]*>([\s\S]*)/i);
 }
 
 function parseRank(colHtml: string): number {
@@ -147,38 +242,55 @@ function parseRankArrowIconUrl(colHtml: string): string | null {
 }
 
 function parseTooltipText(colHtml: string): string | null {
-  const raw =
-    firstMatch(colHtml, /\bdata-bs-title="([\s\S]*?)"/i) ??
-    firstMatch(colHtml, /\bdata-bs-title='([\s\S]*?)'/i) ??
-    null;
+  const rawTitles = [
+    ...Array.from(colHtml.matchAll(/\bdata-bs-title="([\s\S]*?)"/gi)).map((m) => m[1] ?? ""),
+    ...Array.from(colHtml.matchAll(/\bdata-bs-title='([\s\S]*?)'/gi)).map((m) => m[1] ?? ""),
+  ].filter(Boolean);
 
-  if (!raw) return null;
+  if (!rawTitles.length) return null;
 
-  const decoded = decodeHtmlEntities(raw);
-  const plain = htmlToText(decoded);
-  const normalized = normalizeTooltipText(plain);
-  const txt = cleanKey(normalized);
+  const titles = rawTitles
+    .map((raw) => {
+      const decoded = decodeHtmlEntities(raw);
+      const plain = htmlToText(decoded);
+      return cleanKey(normalizeTooltipText(plain));
+    })
+    .filter(Boolean);
 
-  return txt || null;
+  if (!titles.length) return null;
+
+  const effectLike = titles.find((txt) => /\bWeight\s*[0-9]/i.test(txt));
+  if (effectLike) return effectLike;
+
+  return (
+    titles.find((txt) =>
+      /Attack|Defense|Work|Speed|Health|Hunger|damage|MoveSpeed|Mounted|ElementBoost|Stomach|Stomatch|Nocturnal|LifeSteal|Sanity/i.test(
+        txt
+      )
+    ) ??
+    titles[0] ??
+    null
+  );
 }
 
-function parseWeightAndTags(tooltipText: string | null): { weight: number | null; tags: PassiveSkillTag[]; } {
-  if (!tooltipText) return { weight: null, tags: [] };
+function parseWeightAndTags(
+  tooltipText: string | null,
+  colHtml: string
+): { weight: number | null; tags: PassiveSkillTag[]; } {
+  const source = `${tooltipText ?? ""} ${htmlToText(stripNoisyAttributes(colHtml))}`;
+  const rawHtml = String(colHtml ?? "");
+  if (!source.trim()) return { weight: null, tags: [] };
 
-  const weight = toIntOrNull(tooltipText.match(/\bWeight\s*([0-9][0-9,]*)\b/i)?.[1] ?? null);
+  const weight = toIntOrNull(source.match(/\bWeight\s*([0-9][0-9,]*)\b/i)?.[1] ?? null);
 
   const tags: PassiveSkillTag[] = [];
   // PalDB tooltip typically includes "Pal" or "RarePal"
-  if (/\bRarePal\b/i.test(tooltipText)) tags.push("RarePal");
-  if (/\bPal\b/i.test(tooltipText)) tags.push("Pal");
+  if (/\bRarePal\b/i.test(source)) tags.push("RarePal");
+  if (/\bPal\b/i.test(source)) tags.push("Pal");
+  if (/World_Tree_Passive_Skills|World Tree/i.test(`${source} ${rawHtml}`)) tags.push("World Tree");
+  if (/Mutation|T_icon_enemy_Mutant/i.test(`${source} ${rawHtml}`)) tags.push("Mutation");
 
-  // Avoid returning ["Pal"] when the only match came from "RarePal" (since RarePal contains "Pal")
-  if (tags.includes("RarePal") && tags.includes("Pal")) {
-    // Keep both, but ensure order (RarePal first feels more specific)
-    return { weight, tags: ["RarePal", "Pal"] };
-  }
-
-  return { weight, tags };
+  return { weight, tags: Array.from(new Set(tags)) };
 }
 
 function parsePalsFromBody(bodyHtml: string): PassiveSkillPalRef[] {
@@ -226,7 +338,10 @@ export function parsePassiveSkillIndex(pageHtml: string): PassiveSkillIndex {
   const pane = extractTabPaneHtml(pageHtml, "PalPassiveSkills");
   if (!pane) return { count: null, items: [] };
 
-  const count = toIntOrNull(firstMatch(pane, /<h2>\s*Pal Passive Skills[\s\S]*?<small>\s*([0-9]+)\s*<\/small>/i));
+  const count = toIntOrNull(
+    firstMatch(pane, /Pal Passive Skills\s*\/\s*([0-9][0-9,]*)/i) ??
+      firstMatch(pane, /<h2>\s*Pal Passive Skills[\s\S]*?<small>\s*([0-9]+)\s*<\/small>/i)
+  );
 
   const cols = splitCols(pane);
   const items: PassiveSkillRow[] = [];
@@ -238,10 +353,10 @@ export function parsePassiveSkillIndex(pageHtml: string): PassiveSkillIndex {
 
     const rankArrowIconUrl = parseRankArrowIconUrl(colHtml);
     const tooltipText = parseTooltipText(colHtml);
-    const { weight, tags } = parseWeightAndTags(tooltipText);
+    const { weight, tags } = parseWeightAndTags(tooltipText, colHtml);
 
     const bodyHtml = extractCardBodyHtml(colHtml) ?? "";
-    const effectsText = cleanKey(htmlToText(bodyHtml)) || null;
+    const effectsText = cleanVisibleEffectText(bodyHtml) || cleanTooltipEffectText(tooltipText);
 
     const pals = parsePalsFromBody(bodyHtml);
 

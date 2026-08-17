@@ -603,7 +603,9 @@ async function getExpeditionBundle(): Promise<SpecialStructureBundle> {
     await yieldToUI();
 
     const mainBlock = extractFirstDivBlockById(html, "PalExpeditionStation");
+    await yieldToUI();
     const expeditionBlock = extractFirstDivBlockById(html, "PalExpeditions");
+    await yieldToUI();
 
     const bundle: SpecialStructureBundle = {
       construction: parseConstructionItem(mainBlock, "Pal_Expedition_Station"),
@@ -631,17 +633,23 @@ async function getFishingBundle(): Promise<FishingPondBundle> {
     await yieldToUI();
 
     const mainBlock = extractFirstDivBlockById(html, "FishingPond");
+    await yieldToUI();
     const smallBlock = extractFirstDivBlockById(html, "SmallShadow");
+    await yieldToUI();
     const mediumBlock = extractFirstDivBlockById(html, "MediumShadow");
+    await yieldToUI();
     const bigBlock = extractFirstDivBlockById(html, "BigShadow");
+    await yieldToUI();
+
+    const smallShadows = parseFishingShadowEntries(smallBlock, "Small Shadow");
+    await yieldToUI();
+    const mediumShadows = parseFishingShadowEntries(mediumBlock, "Medium Shadow");
+    await yieldToUI();
+    const bigShadows = parseFishingShadowEntries(bigBlock, "Big Shadow");
 
     const bundle: FishingPondBundle = {
       construction: parseConstructionItem(mainBlock, "Fishing_Pond"),
-      shadows: [
-        ...parseFishingShadowEntries(smallBlock, "Small Shadow"),
-        ...parseFishingShadowEntries(mediumBlock, "Medium Shadow"),
-        ...parseFishingShadowEntries(bigBlock, "Big Shadow"),
-      ],
+      shadows: [...smallShadows, ...mediumShadows, ...bigShadows],
     };
 
     fishingBundleCache = bundle;

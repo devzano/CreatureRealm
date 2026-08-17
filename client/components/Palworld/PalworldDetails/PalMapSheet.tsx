@@ -6,11 +6,13 @@ import { WebView } from "react-native-webview";
 
 import BottomSheetModal from "@/components/ui/BottomSheetModal";
 import { BASE as PALDB_BASE } from "@/lib/palworld/palworldDB";
+import type { PalDetail, PalHabitatMapEntry, PalHabitatMapKind, PalHabitatTime } from "@/lib/palworld/pal/paldbDetails";
 
 type PalMapSheetProps = {
   visible: boolean;
   onRequestClose: () => void;
   palCode: string;
+  habitat?: PalDetail["habitat"];
   height?: number;
 };
 
@@ -20,24 +22,109 @@ function safeOpenUrl(url: string) {
   });
 }
 
-function buildPaldbMapUrl(palCode: string, t: "dayTimeLocations" | "nightTimeLocations") {
-  const base = PALDB_BASE || "https://paldb.cc";
-  const code = String(palCode ?? "").trim();
-  return `${base}/en/Map?pal=${encodeURIComponent(code)}&t=${encodeURIComponent(t)}`;
+function mapKindToPaldbSlug(kind: PalHabitatMapKind) {
+  return kind === "worldTree" ? "The_World_Tree" : "Palpagos_Islands";
 }
 
-export default function PalMapSheet({ visible, onRequestClose, palCode, height = 520 }: PalMapSheetProps) {
+function mapKindFromUrl(url: string): PalHabitatMapKind | null {
+  const normalized = String(url ?? "").toLowerCase();
+  if (normalized.includes("/the_world_tree")) return "worldTree";
+  if (normalized.includes("/palpagos_islands")) return "palpagos";
+  return null;
+}
+
+function timeFromPaldbParam(value: string | null | undefined): PalHabitatTime | null {
+  const normalized = String(value ?? "").toLowerCase();
+  if (normalized === "daytimelocations") return "day";
+  if (normalized === "nighttimelocations") return "night";
+  return null;
+}
+
+function buildPaldbMapUrl(
+  palCode: string,
+  t: "dayTimeLocations" | "nightTimeLocations",
+  mapKind: PalHabitatMapKind
+) {
+  const base = PALDB_BASE || "https://paldb.cc";
+  const code = String(palCode ?? "").trim();
+  return `${base}/en/${mapKindToPaldbSlug(mapKind)}?pal=${encodeURIComponent(code)}&t=${encodeURIComponent(t)}`;
+}
+
+function mapKindLabel(kind: PalHabitatMapKind) {
+  return kind === "worldTree" ? "The World Tree" : "Palpagos Islands";
+}
+
+function timeLabel(time: PalHabitatTime) {
+  return time === "day" ? "Day" : "Night";
+}
+
+function timeToPaldbParam(time: PalHabitatTime) {
+  return time === "day" ? "dayTimeLocations" : "nightTimeLocations";
+}
+
+function normalizePaldbMapUrl(
+  rawUrl: string | null | undefined,
+  palCode: string,
+  mapKind: PalHabitatMapKind,
+  time: PalHabitatTime
+) {
+  const timeParam = timeToPaldbParam(time);
+  const fallback = buildPaldbMapUrl(palCode, timeParam, mapKind);
+  const source = String(rawUrl ?? "").trim() || fallback;
+
+  try {
+    const url = new URL(source, PALDB_BASE || "https://paldb.cc");
+    url.pathname = `/en/${mapKindToPaldbSlug(mapKind)}`;
+    url.searchParams.set("pal", String(palCode ?? "").trim());
+    url.searchParams.set("t", timeParam);
+    return url.toString();
+  } catch {
+    return fallback;
+  }
+}
+
+function selectInitialHabitat(entries: PalHabitatMapEntry[]) {
+  const firstWithResults = entries.find((entry) => (entry.count ?? 0) > 0);
+  const first = firstWithResults ?? entries[0];
+  return {
+    mapKind: first?.mapKind ?? "palpagos",
+    time: first?.type ?? "day",
+  };
+}
+
+function findHabitatEntry(
+  entries: PalHabitatMapEntry[],
+  mapKind: PalHabitatMapKind,
+  time: PalHabitatTime
+) {
+  return entries.find((entry) => entry.mapKind === mapKind && entry.type === time) ?? null;
+}
+
+export default function PalMapSheet({ visible, onRequestClose, palCode, habitat, height = 520 }: PalMapSheetProps) {
   const { height: windowH } = useWindowDimensions();
 
-  const [mapMode, setMapMode] = useState<"day" | "night">("day");
+  const habitatEntries = useMemo(
+    () => (Array.isArray(habitat?.entries) ? habitat.entries.filter((entry) => !!entry.mapUrl) : []),
+    [habitat?.entries]
+  );
+
+  const initialHabitat = useMemo(() => selectInitialHabitat(habitatEntries), [habitatEntries]);
+  const availableMapKinds = useMemo(() => {
+    const ordered: PalHabitatMapKind[] = ["palpagos", "worldTree"];
+    const withEntries = ordered.filter((kind) => habitatEntries.some((entry) => entry.mapKind === kind));
+    return withEntries.length > 1 ? withEntries : ordered;
+  }, [habitatEntries]);
+
+  const [mapKind, setMapKind] = useState<PalHabitatMapKind>(initialHabitat.mapKind);
+  const [mapMode, setMapMode] = useState<PalHabitatTime>(initialHabitat.time);
   const [mapLoading, setMapLoading] = useState(true);
   const [mapError, setMapError] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
-  const compactFixedHeight = 360;
+  const compactFixedHeight = 390;
   const expandedFixedHeight = useMemo(() => {
     const h = Math.floor(windowH * 0.9);
-    return Math.max(670, Math.min(h, 670));
+    return Math.max(690, Math.min(h, 690));
   }, [windowH]);
 
   const fixedHeight = mapReady && !mapError ? expandedFixedHeight : compactFixedHeight;
@@ -45,16 +132,21 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
 
   const mapUrl = useMemo(() => {
     if (!palCode) return "";
-    return buildPaldbMapUrl(palCode, mapMode === "day" ? "dayTimeLocations" : "nightTimeLocations");
-  }, [palCode, mapMode]);
+    const exactEntry = findHabitatEntry(habitatEntries, mapKind, mapMode);
+    const mapFallback = habitatEntries.find((entry) => entry.mapKind === mapKind && (entry.count ?? 0) > 0) ??
+      habitatEntries.find((entry) => entry.mapKind === mapKind);
+
+    return normalizePaldbMapUrl(exactEntry?.mapUrl ?? mapFallback?.mapUrl, palCode, mapKind, mapMode);
+  }, [habitatEntries, mapKind, mapMode, palCode]);
 
   useEffect(() => {
     if (!visible) return;
-    setMapMode("day");
+    setMapKind(initialHabitat.mapKind);
+    setMapMode(initialHabitat.time);
     setMapLoading(true);
     setMapReady(false);
     setMapError(false);
-  }, [visible, palCode]);
+  }, [initialHabitat.mapKind, initialHabitat.time, visible, palCode]);
 
   const onShouldStartLoadWithRequest = useCallback((req: any) => {
     const url = String(req?.url ?? "");
@@ -78,6 +170,21 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
     try {
       const u = new URL(url);
       const host = u.hostname;
+      const nextMapKind = mapKindFromUrl(url);
+
+      if (nextMapKind && req?.navigationType === "click") {
+        const nextMapMode = timeFromPaldbParam(u.searchParams.get("t")) ?? mapMode;
+        const nextUrl = normalizePaldbMapUrl(url, palCode, nextMapKind, nextMapMode);
+
+        if (nextUrl !== mapUrl) {
+          setMapKind(nextMapKind);
+          setMapMode(nextMapMode);
+          setMapLoading(true);
+          setMapReady(false);
+          setMapError(false);
+          return false;
+        }
+      }
 
       if (allowHosts.has(host)) return true;
 
@@ -90,38 +197,73 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
     } catch {
       return true;
     }
-  }, []);
+  }, [mapMode, mapUrl, palCode]);
 
-  const setMode = useCallback((mode: "day" | "night") => {
+  const setMode = useCallback((mode: PalHabitatTime) => {
     setMapMode(mode);
     setMapLoading(true);
     setMapReady(false);
     setMapError(false);
   }, []);
 
+  const setMap = useCallback((nextMapKind: PalHabitatMapKind) => {
+    setMapKind(nextMapKind);
+    setMapMode((currentMode) => {
+      if (findHabitatEntry(habitatEntries, nextMapKind, currentMode)) return currentMode;
+      const preferred = habitatEntries.find((entry) => entry.mapKind === nextMapKind && (entry.count ?? 0) > 0);
+      return preferred?.type ?? habitatEntries.find((entry) => entry.mapKind === nextMapKind)?.type ?? currentMode;
+    });
+    setMapLoading(true);
+    setMapReady(false);
+    setMapError(false);
+  }, [habitatEntries]);
+
+  const getCount = useCallback(
+    (nextMapKind: PalHabitatMapKind, time: PalHabitatTime) => findHabitatEntry(habitatEntries, nextMapKind, time)?.count,
+    [habitatEntries]
+  );
+
   return (
     <BottomSheetModal visible={visible} onRequestClose={onRequestClose} fixedHeight={fixedHeight}>
       <View className="px-4 pb-4">
-        <View className="flex-row items-center gap-x-2">
-          <TouchableOpacity
-            onPress={() => setMode("day")}
-            className={`flex-1 flex-row items-center justify-center rounded-xl border px-4 py-3 ${
-              mapMode === "day" ? "border-white/20 bg-white/10" : "border-white/10 bg-white/5"
-            }`}
-          >
-            <MaterialCommunityIcons name="weather-sunny" size={18} color="#e5e7eb" />
-            <Text className="ml-2 text-slate-100">Day</Text>
-          </TouchableOpacity>
+        {availableMapKinds.length > 1 ? (
+          <View className="mb-2 flex-row items-center gap-x-2">
+            {availableMapKinds.map((kind) => (
+              <TouchableOpacity
+                key={kind}
+                onPress={() => setMap(kind)}
+                className={`flex-1 items-center justify-center rounded-xl border px-4 py-3 ${
+                  mapKind === kind ? "border-cyan-300/40 bg-cyan-300/15" : "border-white/10 bg-white/5"
+                }`}
+              >
+                <Text className={mapKind === kind ? "text-cyan-100" : "text-slate-200"}>
+                  {mapKindLabel(kind)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
 
-          <TouchableOpacity
-            onPress={() => setMode("night")}
-            className={`flex-1 flex-row items-center justify-center rounded-xl border px-4 py-3 ${
-              mapMode === "night" ? "border-white/20 bg-white/10" : "border-white/10 bg-white/5"
-            }`}
-          >
-            <MaterialCommunityIcons name="weather-night" size={18} color="#e5e7eb" />
-            <Text className="ml-2 text-slate-100">Night</Text>
-          </TouchableOpacity>
+        <View className="flex-row items-center gap-x-2">
+          {(["day", "night"] as const).map((mode) => (
+            <TouchableOpacity
+              key={mode}
+              onPress={() => setMode(mode)}
+              className={`flex-1 flex-row items-center justify-center rounded-xl border px-4 py-3 ${
+                mapMode === mode ? "border-white/20 bg-white/10" : "border-white/10 bg-white/5"
+              }`}
+            >
+              <MaterialCommunityIcons
+                name={mode === "day" ? "weather-sunny" : "weather-night"}
+                size={18}
+                color="#e5e7eb"
+              />
+              <Text className="ml-2 text-slate-100">
+                {timeLabel(mode)}
+                {habitatEntries.length ? ` (${getCount(mapKind, mode) ?? 0})` : ""}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         <View
@@ -147,7 +289,7 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
               )}
 
               <WebView
-                key={`${palCode}-${mapMode}`}
+                key={`${palCode}-${mapKind}-${mapMode}-${mapUrl}`}
                 source={{ uri: mapUrl }}
                 onLoadStart={() => {
                   setMapLoading(true);
@@ -196,11 +338,16 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
                 `}
                 injectedJavaScript={`
                   (function () {
+                    var selectedPalCode = ${JSON.stringify(String(palCode ?? "").trim())};
+                    var selectedTimeParam = ${JSON.stringify(timeToPaldbParam(mapMode))};
                     var css = \`
                       nav, footer, #toTop,
                       #topbanner970, #leftside_banner, #rightside_banner,
                       .navbar, .background-image,
                       .nav-tabs, .tab-content > #cache,
+                      #palName,
+                      .pb-2 > a.btn[href*="Palpagos_Islands"],
+                      .pb-2 > a.btn[href*="The_World_Tree"],
                       iframe, .nitro, [id*="nitro"], [class*="nitro"] {
                         display: none !important;
                       }
@@ -272,6 +419,59 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
                       }
                     }
 
+                    function normalizeMapSwitchLinks() {
+                      try {
+                        var links = Array.prototype.slice.call(
+                          document.querySelectorAll('a[href*="Palpagos_Islands"], a[href*="The_World_Tree"]')
+                        );
+
+                        links.forEach(function (link) {
+                          var raw = link.getAttribute('href') || '';
+                          var target = raw.indexOf('The_World_Tree') >= 0 ? 'The_World_Tree' :
+                            raw.indexOf('Palpagos_Islands') >= 0 ? 'Palpagos_Islands' : '';
+
+                          if (!target || !selectedPalCode) return;
+
+                          var next = new URL('/en/' + target, window.location.origin);
+                          next.searchParams.set('pal', selectedPalCode);
+                          next.searchParams.set('t', selectedTimeParam);
+                          link.setAttribute('href', next.toString());
+                        });
+                      } catch (e) {}
+                    }
+
+                    function hideEmbeddedMapHeader() {
+                      try {
+                        var palName = document.getElementById('palName');
+                        var switchLinks = Array.prototype.slice.call(
+                          document.querySelectorAll('.pb-2 > a.btn[href*="Palpagos_Islands"], .pb-2 > a.btn[href*="The_World_Tree"]')
+                        );
+
+                        switchLinks.forEach(function (link) {
+                          link.style.display = 'none';
+                        });
+
+                        if (palName) {
+                          palName.style.display = 'none';
+                        }
+
+                        var headerRow = palName ? palName.parentElement : null;
+                        if (!headerRow && switchLinks.length) {
+                          headerRow = switchLinks[0].parentElement;
+                        }
+
+                        if (
+                          headerRow &&
+                          headerRow.querySelector('a[href*="Palpagos_Islands"], a[href*="The_World_Tree"], #palName')
+                        ) {
+                          headerRow.style.display = 'none';
+                          headerRow.style.margin = '0';
+                          headerRow.style.padding = '0';
+                          headerRow.style.height = '0';
+                        }
+                      } catch (e) {}
+                    }
+
                     function isLeafletMounted() {
                       var mc = document.getElementById('map-container');
                       if (!mc) return false;
@@ -289,12 +489,16 @@ export default function PalMapSheet({ visible, onRequestClose, palCode, height =
 
                     injectCssOnce();
                     forceSizing();
+                    normalizeMapSwitchLinks();
+                    hideEmbeddedMapHeader();
 
                     var tries = 0;
                     var timer = setInterval(function () {
                       tries++;
                       injectCssOnce();
                       forceSizing();
+                      normalizeMapSwitchLinks();
+                      hideEmbeddedMapHeader();
 
                       if (isLeafletMounted()) {
                         try { document.body.style.visibility = 'visible'; } catch (e) {}
