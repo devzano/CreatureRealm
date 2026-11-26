@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   bgOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "#071826",
     opacity: 0.35,
   },

@@ -67,7 +67,6 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: pick(iOSIcons),
   userInterfaceStyle: "automatic",
-  newArchEnabled: true,
 
   ios: {
     supportsTablet: true,
@@ -90,7 +89,6 @@ const config: ExpoConfig = {
       // backgroundImage: pick(adaptiveBackgrounds),
       // monochromeImage: pick(adaptiveMonochrome),
     },
-    edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
   },
 

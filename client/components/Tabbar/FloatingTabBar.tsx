@@ -76,7 +76,7 @@ const FloatingTabBar: React.FC<BottomTabBarProps> = ({
   return (
     <View pointerEvents="box-none" style={styles.absoluteBox}>
       <View style={{ height: insets.bottom + 8 }} />
-      <View style={styles.outerWrap}>
+      <View style={[styles.outerWrap, { paddingLeft: Math.max(16, insets.left), paddingRight: Math.max(16, insets.right) }]}>
         <View style={styles.shellShadow}>
           <LiquidGlass
             tinted
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   outerWrap: {
-    paddingHorizontal: 16,
+    // base padding; runtime style adds insets.left/right override
   },
   shellShadow: {
     borderRadius: 28,

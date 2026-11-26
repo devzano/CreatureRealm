@@ -1,12 +1,13 @@
 // components/AnimalCrossing/ACInteriorGrid.tsx
 import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { useAcSelectedCardStyle, useOpenAcDetail } from "@/lib/duoSplit";
 import { View, Text, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 
 import { fetchInteriorIndex, type NookipediaInteriorIndexItem } from "@/lib/animalCrossing/nookipediaInterior";
-import ACGridWrapper from "@/components/AnimalCrossing/ACGridWrapper";
+import ACGridWrapper, { useACTileWidthStyle } from "@/components/AnimalCrossing/ACGridWrapper";
 import { useAnimalCrossingCollectionStore } from "@/store/animalCrossingCollectionStore";
 import LocalIcon from "@/components/LocalIcon";
 
@@ -25,7 +26,9 @@ type InteriorTileProps = {
 };
 
 const InteriorTile: React.FC<InteriorTileProps> = React.memo(({ item, onPress }) => {
+  const tileWidthStyle = useACTileWidthStyle();
   const name = useMemo(() => String(item?.name ?? "").trim(), [item?.name]);
+  const selectedCardStyle = useAcSelectedCardStyle("interior", name);
   const category = useMemo(() => String((item as any)?.category ?? "").trim(), [item]);
   const uri = useMemo(() => String((item as any)?.image_url ?? "").trim(), [item]);
 
@@ -51,8 +54,8 @@ const InteriorTile: React.FC<InteriorTileProps> = React.memo(({ item, onPress })
   );
 
   return (
-    <View className="w-1/3 p-1">
-      <View className="rounded-3xl p-3 border mb-1 bg-slate-900/80 border-slate-700 items-center">
+    <View className="p-1" style={tileWidthStyle}>
+      <View className="rounded-3xl p-3 border mb-1 bg-slate-900/80 border-slate-700 items-center" style={selectedCardStyle}>
         <Pressable onPress={() => (name ? onPress(name) : null)} className="items-center">
           <View style={{ width: THUMB, height: THUMB, alignItems: "center", justifyContent: "center" }}>
             {uri ? (
@@ -190,14 +193,12 @@ const ACInteriorGrid: React.FC<ACInteriorGridProps> = ({ search, collectedOnly =
     setVisibleCount((c) => Math.min(c + PAGE_SIZE, filtered.length));
   }, [visibleCount, filtered.length]);
 
+  const openAcDetail = useOpenAcDetail();
   const open = useCallback(
     (name: string) => {
-      router.push({
-        pathname: "/interior/[id]",
-        params: { id: encodeURIComponent(String(name ?? "").trim()) },
-      } as any);
+      openAcDetail("interior", encodeURIComponent(String(name ?? "").trim()));
     },
-    [router]
+    [openAcDetail]
   );
 
   const headerLine = useMemo(() => {

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   Text,
   TextInput,
@@ -18,15 +19,21 @@ import {
   fetchPassiveSkillIndex,
   type PassiveSkillRow,
 } from "@/lib/palworld/upgrades/paldbPassiveSkills";
+import {
+  usePalworldCollectionStore,
+  type PalworldPassivePreset,
+} from "@/store/palworldCollectionStore";
 
 const MAX_PASSIVE_SKILLS = 4;
+const DEFAULT_PASSIVE_PRESET_ID = "default";
+const EMPTY_NAMES: string[] = [];
+const EMPTY_PRESETS: PalworldPassivePreset[] = [];
 
 let passiveSkillCache: PassiveSkillRow[] | null = null;
 let passiveSkillPromise: Promise<PassiveSkillRow[]> | null = null;
 
 type PalPassiveSkillsSectionProps = {
-  selectedNames: string[];
-  onSetSelectedNames: (names: string[]) => void;
+  dexId: string;
 };
 
 function normalizeName(name: string) {
@@ -47,6 +54,41 @@ function normalizeSelectedNames(names: string[]) {
     out.push(name);
 
     if (out.length >= MAX_PASSIVE_SKILLS) break;
+  }
+
+  return out;
+}
+
+function buildPresetList(raw: PalworldPassivePreset[] | undefined, legacyNames: string[]) {
+  const list = Array.isArray(raw) ? raw : [];
+  const seen = new Set<string>();
+  const out: PalworldPassivePreset[] = [];
+
+  for (const item of list) {
+    const id = normalizeName(item?.id ?? "");
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    out.push({
+      id,
+      name: normalizeName(item?.name ?? "") || `Preset ${out.length + 1}`,
+      passiveSkillNames: normalizeSelectedNames(item?.passiveSkillNames ?? []),
+    });
+  }
+
+  const legacy = normalizeSelectedNames(legacyNames);
+  if (out.length === 0) {
+    out.push({
+      id: DEFAULT_PASSIVE_PRESET_ID,
+      name: "Default",
+      passiveSkillNames: legacy,
+    });
+  } else if (legacy.length > 0 && !out.some((preset) => preset.id === DEFAULT_PASSIVE_PRESET_ID)) {
+    out.unshift({
+      id: DEFAULT_PASSIVE_PRESET_ID,
+      name: "Default",
+      passiveSkillNames: legacy,
+    });
   }
 
   return out;
@@ -185,16 +227,54 @@ function PassiveSkillPickerRow({
 }
 
 export default function PalPassiveSkillsSection({
-  selectedNames,
-  onSetSelectedNames,
+  dexId,
 }: PalPassiveSkillsSectionProps) {
   const [skills, setSkills] = useState<PassiveSkillRow[]>(passiveSkillCache ?? []);
   const [loading, setLoading] = useState(!passiveSkillCache);
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [presetNameDraft, setPresetNameDraft] = useState("");
 
-  const selected = useMemo(() => normalizeSelectedNames(selectedNames), [selectedNames]);
+  const key = String(dexId ?? "").trim();
+  const legacySelectedNames = usePalworldCollectionStore((s) => {
+    if (!key) return EMPTY_NAMES;
+    return s.entries[key]?.passiveSkillNames ?? EMPTY_NAMES;
+  });
+  const rawPresets = usePalworldCollectionStore((s) => {
+    if (!key) return EMPTY_PRESETS;
+    return s.passivePresets[key] ?? EMPTY_PRESETS;
+  });
+  const rawActivePresetId = usePalworldCollectionStore((s) => {
+    if (!key) return "";
+    return s.activePassivePresetIds[key] ?? "";
+  });
+  const setPassiveSkillNames = usePalworldCollectionStore((s) => s.setPassiveSkillNames);
+  const createPassivePreset = usePalworldCollectionStore((s) => s.createPassivePreset);
+  const renamePassivePreset = usePalworldCollectionStore((s) => s.renamePassivePreset);
+  const deletePassivePreset = usePalworldCollectionStore((s) => s.deletePassivePreset);
+  const setActivePassivePreset = usePalworldCollectionStore((s) => s.setActivePassivePreset);
+  const togglePassivePresetSkillName = usePalworldCollectionStore((s) => s.togglePassivePresetSkillName);
+  const setPassivePresetSkillNames = usePalworldCollectionStore((s) => s.setPassivePresetSkillNames);
+
+  const presets = useMemo(
+    () => buildPresetList(rawPresets, legacySelectedNames),
+    [legacySelectedNames, rawPresets]
+  );
+  const activePreset = useMemo(() => {
+    return presets.find((preset) => preset.id === rawActivePresetId) ?? presets[0];
+  }, [presets, rawActivePresetId]);
+  const activePresetId = activePreset?.id ?? DEFAULT_PASSIVE_PRESET_ID;
+  const selected = useMemo(
+    () => normalizeSelectedNames(activePreset?.passiveSkillNames ?? legacySelectedNames),
+    [activePreset?.passiveSkillNames, legacySelectedNames]
+  );
+
+  useEffect(() => {
+    if (!presetOpen) return;
+    setPresetNameDraft(activePreset?.name ?? "");
+  }, [activePreset?.id, activePreset?.name, presetOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -262,21 +342,57 @@ export default function PalPassiveSkillsSection({
   const toggleSkill = useCallback(
     (name: string) => {
       const clean = normalizeName(name);
-      if (!clean) return;
+      if (!key || !clean) return;
 
       const exists = selected.some((selectedName) => selectedName.toLowerCase() === clean.toLowerCase());
-      if (exists) {
-        onSetSelectedNames(selected.filter((selectedName) => selectedName.toLowerCase() !== clean.toLowerCase()));
-        return;
-      }
-
-      if (selected.length >= MAX_PASSIVE_SKILLS) return;
-      onSetSelectedNames([...selected, clean]);
+      if (!exists && selected.length >= MAX_PASSIVE_SKILLS) return;
+      togglePassivePresetSkillName(key, activePresetId, clean);
     },
-    [onSetSelectedNames, selected]
+    [activePresetId, key, selected, togglePassivePresetSkillName]
   );
 
-  const clearAll = useCallback(() => onSetSelectedNames([]), [onSetSelectedNames]);
+  const clearAll = useCallback(() => {
+    if (!key) return;
+    setPassivePresetSkillNames(key, activePresetId, []);
+  }, [activePresetId, key, setPassivePresetSkillNames]);
+
+  const onCreatePreset = useCallback(() => {
+    if (!key) return;
+    createPassivePreset(key);
+  }, [createPassivePreset, key]);
+
+  const onRenamePreset = useCallback(() => {
+    if (!key || !activePreset) return;
+    renamePassivePreset(key, activePreset.id, presetNameDraft);
+  }, [activePreset, key, presetNameDraft, renamePassivePreset]);
+
+  const onDeletePreset = useCallback(() => {
+    if (!key || !activePreset || presets.length <= 1) return;
+
+    Alert.alert("Delete Variant", `Delete ${activePreset.name}?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => deletePassivePreset(key, activePreset.id),
+      },
+    ]);
+  }, [activePreset, deletePassivePreset, key, presets.length]);
+
+  const ensureActivePreset = useCallback(() => {
+    if (!key) return;
+    if (rawPresets.length === 0) setPassiveSkillNames(key, selected);
+  }, [key, rawPresets.length, selected, setPassiveSkillNames]);
+
+  const openPicker = useCallback(() => {
+    ensureActivePreset();
+    setPickerOpen(true);
+  }, [ensureActivePreset]);
+
+  const openPresets = useCallback(() => {
+    ensureActivePreset();
+    setPresetOpen(true);
+  }, [ensureActivePreset]);
 
   return (
     <View className="mb-3">
@@ -287,13 +403,28 @@ export default function PalPassiveSkillsSection({
           </>
         }
         rightNode={
-          <TouchableOpacity onPress={() => setPickerOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <TouchableOpacity onPress={openPicker} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text className="text-[10px] font-semibold text-cyan-200">
               {selected.length}/{MAX_PASSIVE_SKILLS} selected
             </Text>
           </TouchableOpacity>
         }
       >
+        <TouchableOpacity
+          onPress={openPresets}
+          className="mb-3 flex-row items-center justify-between rounded-2xl border border-slate-700 bg-slate-950/55 px-3 py-3"
+        >
+          <View className="min-w-0 flex-1">
+            <Text className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+              Variant
+            </Text>
+            <Text className="mt-1 text-[14px] font-bold text-slate-100" numberOfLines={1}>
+              {activePreset?.name ?? "Default"}
+            </Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-down" size={22} color="#94a3b8" />
+        </TouchableOpacity>
+
         {selectedRows.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled>
             {selectedRows.map(({ name, skill }) => (
@@ -307,19 +438,19 @@ export default function PalPassiveSkillsSection({
           </ScrollView>
         ) : (
           <TouchableOpacity
-            onPress={() => setPickerOpen(true)}
+            onPress={openPicker}
             className="items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-950/40 px-4 py-5"
           >
             <MaterialCommunityIcons name="plus-circle-outline" size={24} color="#22d3ee" />
             <Text className="mt-2 text-[13px] font-semibold text-slate-100">Add passive skills</Text>
             <Text className="mt-1 text-center text-[11px] text-slate-500">
-              Track up to 4 passive skills on this Pal.
+              Track up to 4 passive skills on this variant.
             </Text>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity
-          onPress={() => setPickerOpen(true)}
+          onPress={openPicker}
           className="mt-3 flex-row items-center justify-center rounded-2xl border border-cyan-300/25 bg-cyan-300/10 px-4 py-2"
         >
           <MaterialCommunityIcons name="playlist-edit" size={18} color="#a5f3fc" />
@@ -339,7 +470,7 @@ export default function PalPassiveSkillsSection({
             <View className="flex-1">
               <Text className="text-[17px] font-bold text-slate-100">Passive Skills</Text>
               <Text className="mt-1 text-[12px] text-slate-400">
-                Select up to {MAX_PASSIVE_SKILLS} for this Pal.
+                Select up to {MAX_PASSIVE_SKILLS} for {activePreset?.name ?? "this variant"}.
               </Text>
             </View>
 
@@ -428,6 +559,110 @@ export default function PalPassiveSkillsSection({
             </ScrollView>
           )}
         </View>
+      </BottomSheetModal>
+
+      <BottomSheetModal
+        visible={presetOpen}
+        onRequestClose={() => setPresetOpen(false)}
+        sheetStyle={{ maxHeight: "78%", minHeight: 420, paddingBottom: 12 }}
+      >
+        <View className="px-4 pt-4">
+          <View className="flex-row items-start justify-between gap-x-3">
+            <View className="flex-1">
+              <Text className="text-[17px] font-bold text-slate-100">Passive Variants</Text>
+              <Text className="mt-1 text-[12px] text-slate-400">
+                Create named builds like Attack, Defense, or Work.
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setPresetOpen(false)}
+              className="h-10 w-10 items-center justify-center rounded-full bg-white/10"
+            >
+              <MaterialCommunityIcons name="close" size={22} color="#e5e7eb" />
+            </TouchableOpacity>
+          </View>
+
+          <View className="mt-4 flex-row items-center gap-x-2">
+            <View className="flex-1 flex-row items-center rounded-2xl border border-slate-700 bg-slate-950/70 px-3 py-2">
+              <MaterialCommunityIcons name="pencil-outline" size={18} color="#94a3b8" />
+              <TextInput
+                value={presetNameDraft}
+                onChangeText={setPresetNameDraft}
+                onSubmitEditing={onRenamePreset}
+                placeholder="Variant name"
+                placeholderTextColor="#64748b"
+                className="ml-2 flex-1 text-[13px] text-slate-100"
+              />
+            </View>
+            <TouchableOpacity
+              onPress={onRenamePreset}
+              className="h-10 items-center justify-center rounded-2xl border border-cyan-300/25 bg-cyan-300/10 px-3"
+            >
+              <Text className="text-[12px] font-bold text-cyan-100">Save</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View className="mt-3 flex-row items-center justify-between">
+            <TouchableOpacity
+              onPress={onCreatePreset}
+              className="flex-row items-center rounded-full border border-slate-600 bg-slate-900 px-3 py-2"
+            >
+              <MaterialCommunityIcons name="plus" size={16} color="#cbd5e1" />
+              <Text className="ml-1 text-[12px] font-bold text-slate-200">New Variant</Text>
+            </TouchableOpacity>
+
+            {presets.length > 1 ? (
+              <TouchableOpacity onPress={onDeletePreset}>
+                <Text className="text-[12px] font-semibold text-red-200">Delete Current</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+
+        <ScrollView className="mt-3" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {presets.map((preset) => {
+            const active = preset.id === activePresetId;
+            const count = normalizeSelectedNames(preset.passiveSkillNames).length;
+
+            return (
+              <TouchableOpacity
+                key={preset.id}
+                onPress={() => {
+                  if (!key) return;
+                  setActivePassivePreset(key, preset.id);
+                }}
+                className="flex-row items-center gap-x-3 border-b border-slate-800 px-4 py-3"
+              >
+                <View
+                  className="h-9 w-9 items-center justify-center rounded-xl border bg-slate-950/70"
+                  style={{ borderColor: active ? "rgba(34,211,238,0.7)" : "rgba(148,163,184,0.25)" }}
+                >
+                  <MaterialCommunityIcons
+                    name={active ? "shield-star" : "shield-star-outline"}
+                    size={20}
+                    color={active ? "#22d3ee" : "#94a3b8"}
+                  />
+                </View>
+
+                <View className="min-w-0 flex-1">
+                  <Text className="text-[13px] font-bold text-slate-100" numberOfLines={1}>
+                    {preset.name}
+                  </Text>
+                  <Text className="mt-1 text-[11px] text-slate-500">
+                    {count}/{MAX_PASSIVE_SKILLS} passive skills
+                  </Text>
+                </View>
+
+                <MaterialCommunityIcons
+                  name={active ? "check-circle" : "chevron-right"}
+                  size={22}
+                  color={active ? "#22d3ee" : "#64748b"}
+                />
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </BottomSheetModal>
     </View>
   );

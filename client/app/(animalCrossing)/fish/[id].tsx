@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -214,7 +215,8 @@ function AvailabilityCard({
 
 export default function FishDetailPage() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = String(params.id ?? "");
   const fishName = useMemo(() => decodeURIComponent(rawId), [rawId]);
 
@@ -387,10 +389,7 @@ export default function FishDetailPage() {
 
   const goRelated = useCallback(
     (name: string) => {
-      router.push({
-        pathname: "/fish/[id]",
-        params: { id: encodeURIComponent(name) },
-      } as any);
+      openAcDetail("fish", encodeURIComponent(name));
     },
     [router]
   );

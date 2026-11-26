@@ -123,7 +123,7 @@ export default function PalworldUpdatesSheet({
               {title}
             </Text>
             <Text className="text-slate-400 text-[12px] mt-0.5">
-              {listMode ? "Pulled from paldb.cc" : selectedDetail?.date ?? selectedItem?.date ?? "PalDB"}
+              {listMode ? "Pulled from Web" : selectedDetail?.date ?? selectedItem?.date ?? "Pals"}
             </Text>
           </View>
         </View>
@@ -158,8 +158,12 @@ export default function PalworldUpdatesSheet({
             ) : items.length === 0 ? (
               <EmptyState text="No updates were found for this section." />
             ) : (
-              items.map((item) => (
-                <UpdateListCard key={item.id} item={item} onPress={() => onSelectItem(item)} />
+              items.map((item, index) => (
+                <UpdateListCard
+                  key={`${item.id}-${item.href ?? item.url ?? "update"}-${index}`}
+                  item={item}
+                  onPress={() => onSelectItem(item)}
+                />
               ))
             )}
           </>

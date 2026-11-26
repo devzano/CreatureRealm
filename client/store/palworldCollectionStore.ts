@@ -21,16 +21,29 @@ export type PalworldCollectionEntry = {
   passiveSkillNames?: string[];
 };
 
-type Team = {
+export type PalworldPartyPreset = {
   id: string;
   name: string;
   memberIds: string[];
 };
 
+export type PalworldPassivePreset = {
+  id: string;
+  name: string;
+  passiveSkillNames: string[];
+};
+
+type Team = PalworldPartyPreset;
+
 type PalworldCollectionState = {
   entries: Record<string, PalworldCollectionEntry>;
   favorites: Record<string, boolean>;
   teams: Record<string, Team>;
+  activeTeamId: string | null;
+  /** Whether the party presets row is shown above the Paldeck grid. */
+  partyRowVisible: boolean;
+  passivePresets: Record<string, PalworldPassivePreset[]>;
+  activePassivePresetIds: Record<string, string>;
 
   toggleCaught: (dexId: string) => void;
   toggleLucky: (dexId: string) => void;
@@ -57,8 +70,20 @@ type PalworldCollectionState = {
   setPassiveSkillNames: (dexId: string, names: string[]) => void;
   togglePassiveSkillName: (dexId: string, name: string) => void;
   clearPassiveSkillNames: (dexId: string) => void;
+  createPassivePreset: (dexId: string, name?: string) => string;
+  renamePassivePreset: (dexId: string, presetId: string, name: string) => void;
+  deletePassivePreset: (dexId: string, presetId: string) => void;
+  setActivePassivePreset: (dexId: string, presetId: string) => void;
+  setPassivePresetSkillNames: (dexId: string, presetId: string, names: string[]) => void;
+  togglePassivePresetSkillName: (dexId: string, presetId: string, name: string) => void;
 
   // teams
+  createPartyPreset: (name?: string) => string;
+  renamePartyPreset: (teamId: string, name: string) => void;
+  setActivePartyPreset: (teamId: string) => void;
+  setPartyRowVisible: (visible: boolean) => void;
+  togglePartyMember: (teamId: string, dexId: string) => void;
+  clearPartyPreset: (teamId: string) => void;
   createTeam: (team: Omit<Team, "memberIds">) => string;
   addToTeam: (teamId: string, dexId: string) => void;
   removeFromTeam: (teamId: string, dexId: string) => void;
@@ -99,8 +124,11 @@ function isEntryMeaningfullyEmpty(entry: PalworldCollectionEntry): boolean {
 }
 
 let teamCounter = 1;
+let passivePresetCounter = 1;
 
-const STORE_VERSION = 6;
+const STORE_VERSION = 8;
+const MAX_TEAM_MEMBERS = 5;
+const DEFAULT_PASSIVE_PRESET_ID = "default";
 
 function normalizePassiveSkillNames(names: string[]) {
   const seen = new Set<string>();
@@ -121,12 +149,110 @@ function normalizePassiveSkillNames(names: string[]) {
   return out;
 }
 
+function normalizeMemberIds(ids: unknown): string[] {
+  if (!Array.isArray(ids)) return [];
+
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const raw of ids) {
+    const key = makeKey(String(raw ?? ""));
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+
+    if (out.length >= MAX_TEAM_MEMBERS) break;
+  }
+
+  return out;
+}
+
+function makePassivePresetId(): string {
+  return `passive-preset-${Date.now()}-${passivePresetCounter++}`;
+}
+
+function normalizePassivePresetList(raw: unknown, legacyNames: string[] = []): PalworldPassivePreset[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const out: PalworldPassivePreset[] = [];
+  const seen = new Set<string>();
+
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Partial<PalworldPassivePreset>;
+    const id = String(record.id ?? "").trim() || makePassivePresetId();
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    out.push({
+      id,
+      name: String(record.name ?? "").trim() || `Preset ${out.length + 1}`,
+      passiveSkillNames: normalizePassiveSkillNames(
+        Array.isArray(record.passiveSkillNames) ? record.passiveSkillNames : []
+      ),
+    });
+  }
+
+  const legacy = normalizePassiveSkillNames(legacyNames);
+  if (out.length === 0 || legacy.length > 0) {
+    const defaultIndex = out.findIndex((preset) => preset.id === DEFAULT_PASSIVE_PRESET_ID);
+    if (defaultIndex >= 0 && legacy.length > 0 && out[defaultIndex].passiveSkillNames.length === 0) {
+      out[defaultIndex] = { ...out[defaultIndex], passiveSkillNames: legacy };
+    } else if (defaultIndex < 0) {
+      out.unshift({
+        id: DEFAULT_PASSIVE_PRESET_ID,
+        name: "Default",
+        passiveSkillNames: legacy,
+      });
+    }
+  }
+
+  return out;
+}
+
+function syncEntryPassiveSkills(
+  entries: Record<string, PalworldCollectionEntry>,
+  dexId: string,
+  names: string[]
+): Record<string, PalworldCollectionEntry> {
+  const prev = entries[dexId] ?? defaultEntry;
+  const nextEntry = {
+    ...defaultEntry,
+    ...prev,
+    passiveSkillNames: normalizePassiveSkillNames(names),
+  };
+
+  const nextEntries = { ...entries };
+  if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[dexId];
+  else nextEntries[dexId] = nextEntry;
+
+  return nextEntries;
+}
+
+function resolveActivePassivePreset(
+  state: Pick<PalworldCollectionState, "entries" | "passivePresets" | "activePassivePresetIds">,
+  dexId: string
+) {
+  const legacyNames = state.entries[dexId]?.passiveSkillNames ?? [];
+  const presets = normalizePassivePresetList(state.passivePresets[dexId], legacyNames);
+  const preferredId = state.activePassivePresetIds[dexId];
+  const activePreset = presets.find((preset) => preset.id === preferredId) ?? presets[0] ?? null;
+  return {
+    presets,
+    activePreset,
+    activePresetId: activePreset?.id ?? DEFAULT_PASSIVE_PRESET_ID,
+  };
+}
+
 export const usePalworldCollectionStore = create<PalworldCollectionState>()(
   persist(
     (set, get) => ({
       entries: {},
       favorites: {},
       teams: {},
+      activeTeamId: null,
+      partyRowVisible: true,
+      passivePresets: {},
+      activePassivePresetIds: {},
 
       toggleCaught: (dexId) =>
         set((state) => {
@@ -327,18 +453,23 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
           const key = makeKey(dexId);
           if (!key) return state;
 
-          const prev = state.entries[key] ?? defaultEntry;
-          const nextEntry = {
-            ...defaultEntry,
-            ...prev,
-            passiveSkillNames: normalizePassiveSkillNames(names),
+          const nextNames = normalizePassiveSkillNames(names);
+          const { presets, activePresetId } = resolveActivePassivePreset(state, key);
+          const nextPresets = presets.map((preset) =>
+            preset.id === activePresetId ? { ...preset, passiveSkillNames: nextNames } : preset
+          );
+
+          return {
+            entries: syncEntryPassiveSkills(state.entries, key, nextNames),
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: nextPresets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: activePresetId,
+            },
           };
-
-          const nextEntries = { ...state.entries };
-          if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[key];
-          else nextEntries[key] = nextEntry;
-
-          return { entries: nextEntries };
         }),
 
       togglePassiveSkillName: (dexId, name) =>
@@ -353,17 +484,22 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
             ? current.filter((n) => n.toLowerCase() !== cleanName.toLowerCase())
             : normalizePassiveSkillNames([...current, cleanName]);
 
-          const nextEntry = {
-            ...defaultEntry,
-            ...prev,
-            passiveSkillNames: nextNames,
+          const { presets, activePresetId } = resolveActivePassivePreset(state, key);
+          const nextPresets = presets.map((preset) =>
+            preset.id === activePresetId ? { ...preset, passiveSkillNames: nextNames } : preset
+          );
+
+          return {
+            entries: syncEntryPassiveSkills(state.entries, key, nextNames),
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: nextPresets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: activePresetId,
+            },
           };
-
-          const nextEntries = { ...state.entries };
-          if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[key];
-          else nextEntries[key] = nextEntry;
-
-          return { entries: nextEntries };
         }),
 
       clearPassiveSkillNames: (dexId) =>
@@ -371,18 +507,250 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
           const key = makeKey(dexId);
           if (!key) return state;
 
-          const prev = state.entries[key] ?? defaultEntry;
-          const nextEntry = {
-            ...defaultEntry,
-            ...prev,
-            passiveSkillNames: [],
+          const { presets, activePresetId } = resolveActivePassivePreset(state, key);
+          const nextPresets = presets.map((preset) =>
+            preset.id === activePresetId ? { ...preset, passiveSkillNames: [] } : preset
+          );
+
+          return {
+            entries: syncEntryPassiveSkills(state.entries, key, []),
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: nextPresets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: activePresetId,
+            },
           };
+        }),
 
-          const nextEntries = { ...state.entries };
-          if (isEntryMeaningfullyEmpty(nextEntry)) delete nextEntries[key];
-          else nextEntries[key] = nextEntry;
+      createPassivePreset: (dexId, name) => {
+        const key = makeKey(dexId);
+        if (!key) return DEFAULT_PASSIVE_PRESET_ID;
 
-          return { entries: nextEntries };
+        const presetId = makePassivePresetId();
+        const presetName = String(name ?? "").trim() || `Preset ${(get().passivePresets[key]?.length ?? 0) + 1}`;
+
+        set((state) => {
+          const { presets } = resolveActivePassivePreset(state, key);
+          return {
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: [...presets, { id: presetId, name: presetName, passiveSkillNames: [] }],
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: presetId,
+            },
+            entries: syncEntryPassiveSkills(state.entries, key, []),
+          };
+        });
+
+        return presetId;
+      },
+
+      renamePassivePreset: (dexId, presetId, name) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          const cleanName = String(name ?? "").trim();
+          if (!key || !presetId || !cleanName) return state;
+
+          const { presets } = resolveActivePassivePreset(state, key);
+          return {
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: presets.map((preset) =>
+                preset.id === presetId ? { ...preset, name: cleanName } : preset
+              ),
+            },
+          };
+        }),
+
+      deletePassivePreset: (dexId, presetId) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          if (!key || !presetId) return state;
+
+          const { presets, activePresetId } = resolveActivePassivePreset(state, key);
+          if (presets.length <= 1) return state;
+
+          const nextPresets = presets.filter((preset) => preset.id !== presetId);
+          const nextActive = activePresetId === presetId ? nextPresets[0] : presets.find((p) => p.id === activePresetId);
+          const nextActiveId = nextActive?.id ?? nextPresets[0]?.id ?? DEFAULT_PASSIVE_PRESET_ID;
+          const nextActiveNames = nextPresets.find((preset) => preset.id === nextActiveId)?.passiveSkillNames ?? [];
+
+          return {
+            entries: syncEntryPassiveSkills(state.entries, key, nextActiveNames),
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: nextPresets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: nextActiveId,
+            },
+          };
+        }),
+
+      setActivePassivePreset: (dexId, presetId) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          if (!key || !presetId) return state;
+
+          const { presets } = resolveActivePassivePreset(state, key);
+          const activePreset = presets.find((preset) => preset.id === presetId);
+          if (!activePreset) return state;
+
+          return {
+            entries: syncEntryPassiveSkills(state.entries, key, activePreset.passiveSkillNames),
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: presets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: presetId,
+            },
+          };
+        }),
+
+      setPassivePresetSkillNames: (dexId, presetId, names) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          if (!key || !presetId) return state;
+
+          const nextNames = normalizePassiveSkillNames(names);
+          const { presets, activePresetId } = resolveActivePassivePreset(state, key);
+          const nextPresets = presets.map((preset) =>
+            preset.id === presetId ? { ...preset, passiveSkillNames: nextNames } : preset
+          );
+
+          return {
+            entries:
+              activePresetId === presetId
+                ? syncEntryPassiveSkills(state.entries, key, nextNames)
+                : state.entries,
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: nextPresets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: activePresetId,
+            },
+          };
+        }),
+
+      togglePassivePresetSkillName: (dexId, presetId, name) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          const cleanName = String(name ?? "").trim();
+          if (!key || !presetId || !cleanName) return state;
+
+          const { presets, activePresetId } = resolveActivePassivePreset(state, key);
+          const preset = presets.find((item) => item.id === presetId);
+          if (!preset) return state;
+
+          const current = normalizePassiveSkillNames(preset.passiveSkillNames);
+          const nextNames = current.some((n) => n.toLowerCase() === cleanName.toLowerCase())
+            ? current.filter((n) => n.toLowerCase() !== cleanName.toLowerCase())
+            : normalizePassiveSkillNames([...current, cleanName]);
+          const nextPresets = presets.map((item) =>
+            item.id === presetId ? { ...item, passiveSkillNames: nextNames } : item
+          );
+
+          return {
+            entries:
+              activePresetId === presetId
+                ? syncEntryPassiveSkills(state.entries, key, nextNames)
+                : state.entries,
+            passivePresets: {
+              ...state.passivePresets,
+              [key]: nextPresets,
+            },
+            activePassivePresetIds: {
+              ...state.activePassivePresetIds,
+              [key]: activePresetId,
+            },
+          };
+        }),
+
+      createPartyPreset: (name) => {
+        const teamId = `pal-party-${Date.now()}-${teamCounter++}`;
+        const teamName = String(name ?? "").trim() || `Party ${Object.keys(get().teams).length + 1}`;
+
+        set((state) => ({
+          teams: {
+            ...state.teams,
+            [teamId]: {
+              id: teamId,
+              name: teamName,
+              memberIds: [],
+            },
+          },
+          activeTeamId: teamId,
+        }));
+
+        return teamId;
+      },
+
+      renamePartyPreset: (teamId, name) =>
+        set((state) => {
+          const team = state.teams[teamId];
+          const cleanName = String(name ?? "").trim();
+          if (!team || !cleanName) return state;
+
+          return {
+            teams: {
+              ...state.teams,
+              [teamId]: { ...team, name: cleanName },
+            },
+          };
+        }),
+
+      setPartyRowVisible: (visible) => set({ partyRowVisible: visible }),
+
+      setActivePartyPreset: (teamId) =>
+        set((state) => {
+          if (!state.teams[teamId]) return state;
+          return { activeTeamId: teamId };
+        }),
+
+      togglePartyMember: (teamId, dexId) =>
+        set((state) => {
+          const key = makeKey(dexId);
+          if (!key) return state;
+
+          const team = state.teams[teamId];
+          if (!team) return state;
+
+          const memberIds = normalizeMemberIds(team.memberIds);
+          const isMember = memberIds.includes(key);
+          if (!isMember && memberIds.length >= MAX_TEAM_MEMBERS) return state;
+
+          return {
+            teams: {
+              ...state.teams,
+              [teamId]: {
+                ...team,
+                memberIds: isMember ? memberIds.filter((x) => x !== key) : [...memberIds, key],
+              },
+            },
+          };
+        }),
+
+      clearPartyPreset: (teamId) =>
+        set((state) => {
+          const team = state.teams[teamId];
+          if (!team) return state;
+
+          return {
+            teams: {
+              ...state.teams,
+              [teamId]: { ...team, memberIds: [] },
+            },
+          };
         }),
 
       createTeam: ({ id, name }) => {
@@ -397,6 +765,7 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
               memberIds: [],
             },
           },
+          activeTeamId: state.activeTeamId ?? teamId,
         }));
 
         return teamId;
@@ -409,12 +778,13 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
 
           const team = state.teams[teamId];
           if (!team) return state;
-          if (team.memberIds.includes(key)) return state;
+          const memberIds = normalizeMemberIds(team.memberIds);
+          if (memberIds.includes(key) || memberIds.length >= MAX_TEAM_MEMBERS) return state;
 
           return {
             teams: {
               ...state.teams,
-              [teamId]: { ...team, memberIds: [...team.memberIds, key] },
+              [teamId]: { ...team, memberIds: [...memberIds, key] },
             },
           };
         }),
@@ -430,7 +800,7 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
           return {
             teams: {
               ...state.teams,
-              [teamId]: { ...team, memberIds: team.memberIds.filter((x) => x !== key) },
+              [teamId]: { ...team, memberIds: normalizeMemberIds(team.memberIds).filter((x) => x !== key) },
             },
           };
         }),
@@ -439,7 +809,8 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
         set((state) => {
           const next = { ...state.teams };
           delete next[teamId];
-          return { teams: next };
+          const nextActive = state.activeTeamId === teamId ? Object.keys(next)[0] ?? null : state.activeTeamId;
+          return { teams: next, activeTeamId: nextActive };
         }),
     }),
     {
@@ -449,8 +820,8 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
       migrate: (persistedState: any, version: number) => {
         if (!persistedState) return persistedState;
 
-        if (version < 2) {
-          const prev = persistedState as any;
+        const normalizePersistedState = (state: any) => {
+          const prev = state as any;
 
           const prevEntries: Record<string, any> = { ...(prev.entries ?? {}) };
           const nextEntries: Record<string, any> = {};
@@ -463,23 +834,38 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
             const hasLucky = Object.prototype.hasOwnProperty.call(e, "lucky");
             const hasShiny = Object.prototype.hasOwnProperty.call(e, "shiny");
 
-            if (!hasLucky && hasShiny) {
-              nextEntries[k] = {
-                ...defaultEntry,
-                ...e,
-                lucky: !!e.shiny,
-                luckyHuntCount: Number(e.shinyHuntCount || 0),
-                luckyHuntMethod: (e.shinyHuntMethod ?? "none") as HuntMethod,
-              };
-              delete nextEntries[k].shiny;
-              delete nextEntries[k].shinyHuntCount;
-              delete nextEntries[k].shinyHuntMethod;
-            } else {
-              nextEntries[k] = {
-                ...defaultEntry,
-                ...e,
-              };
-            }
+            const migratedEntry = !hasLucky && hasShiny
+              ? {
+                  ...defaultEntry,
+                  ...e,
+                  lucky: !!e.shiny,
+                  luckyHuntCount: Number(e.shinyHuntCount || 0),
+                  luckyHuntMethod: (e.shinyHuntMethod ?? "none") as HuntMethod,
+                }
+              : {
+                  ...defaultEntry,
+                  ...e,
+                };
+
+            delete (migratedEntry as any).shiny;
+            delete (migratedEntry as any).shinyHuntCount;
+            delete (migratedEntry as any).shinyHuntMethod;
+
+            nextEntries[k] = {
+              ...migratedEntry,
+              caught: !!migratedEntry.caught,
+              lucky: !!migratedEntry.lucky,
+              alpha: !!migratedEntry.alpha,
+              base: !!migratedEntry.base,
+              journal: !!migratedEntry.journal,
+              mission: !!migratedEntry.mission,
+              luckyHuntCount: Math.max(0, Number(migratedEntry.luckyHuntCount || 0)),
+              luckyHuntMethod: (migratedEntry.luckyHuntMethod ?? "none") as HuntMethod,
+              notes: String(migratedEntry.notes ?? ""),
+              passiveSkillNames: Array.isArray(migratedEntry.passiveSkillNames)
+                ? normalizePassiveSkillNames(migratedEntry.passiveSkillNames)
+                : [],
+            };
           }
 
           const prevFav = prev.favorites ?? {};
@@ -496,94 +882,57 @@ export const usePalworldCollectionStore = create<PalworldCollectionState>()(
             const t = prevTeams[teamId];
             if (!t) continue;
 
-            const ids = Array.isArray(t.memberIds) ? t.memberIds : [];
+            const cleanId = String(t.id ?? teamId).trim() || teamId;
             nextTeams[teamId] = {
-              id: String(t.id ?? teamId),
-              name: String(t.name ?? ""),
-              memberIds: ids.map((x: any) => String(x ?? "").trim()).filter(Boolean),
+              id: cleanId,
+              name: String(t.name ?? "").trim() || "Party",
+              memberIds: normalizeMemberIds(t.memberIds),
             };
           }
+
+          const prevPassivePresets = prev.passivePresets ?? {};
+          const nextPassivePresets: Record<string, PalworldPassivePreset[]> = {};
+          const nextActivePassivePresetIds: Record<string, string> = {};
+          const rawActivePassivePresetIds = prev.activePassivePresetIds ?? {};
+
+          for (const rawKey of new Set([
+            ...Object.keys(nextEntries),
+            ...Object.keys(prevPassivePresets),
+            ...Object.keys(rawActivePassivePresetIds),
+          ])) {
+            const key = makeKey(rawKey);
+            if (!key) continue;
+
+            const presets = normalizePassivePresetList(prevPassivePresets[key], nextEntries[key]?.passiveSkillNames ?? []);
+            if (!presets.length) continue;
+
+            const preferredId = String(rawActivePassivePresetIds[key] ?? "").trim();
+            const activePreset = presets.find((preset) => preset.id === preferredId) ?? presets[0];
+            nextPassivePresets[key] = presets;
+            nextActivePassivePresetIds[key] = activePreset.id;
+            nextEntries[key] = {
+              ...defaultEntry,
+              ...(nextEntries[key] ?? {}),
+              passiveSkillNames: normalizePassiveSkillNames(activePreset.passiveSkillNames),
+            };
+          }
+
+          const activeTeamId = String(prev.activeTeamId ?? "").trim();
 
           return {
             ...prev,
             entries: nextEntries,
             favorites: nextFav,
             teams: nextTeams,
+            activeTeamId: activeTeamId && nextTeams[activeTeamId] ? activeTeamId : Object.keys(nextTeams)[0] ?? null,
+            passivePresets: nextPassivePresets,
+            activePassivePresetIds: nextActivePassivePresetIds,
           };
-        }
+        };
 
-        if (version < 4) {
-          const prev = persistedState as any;
-          const prevEntries: Record<string, any> = { ...(prev.entries ?? {}) };
-          const nextEntries: Record<string, any> = {};
+        if (version < STORE_VERSION) return normalizePersistedState(persistedState);
 
-          for (const rawKey of Object.keys(prevEntries)) {
-            const k = String(rawKey ?? "").trim();
-            if (!k) continue;
-
-            const e = prevEntries[rawKey] ?? {};
-            nextEntries[k] = {
-              ...defaultEntry,
-              ...e,
-              mission: typeof e.mission === "boolean" ? e.mission : false,
-            };
-          }
-
-          return {
-            ...prev,
-            entries: nextEntries,
-          };
-        }
-
-        if (version < 5) {
-          const prev = persistedState as any;
-          const prevEntries: Record<string, any> = { ...(prev.entries ?? {}) };
-          const nextEntries: Record<string, any> = {};
-
-          for (const rawKey of Object.keys(prevEntries)) {
-            const k = String(rawKey ?? "").trim();
-            if (!k) continue;
-
-            const e = prevEntries[rawKey] ?? {};
-            nextEntries[k] = {
-              ...defaultEntry,
-              ...e,
-              base: typeof e.base === "boolean" ? e.base : false,
-            };
-          }
-
-          return {
-            ...prev,
-            entries: nextEntries,
-          };
-        }
-
-        if (version < 6) {
-          const prev = persistedState as any;
-          const prevEntries: Record<string, any> = { ...(prev.entries ?? {}) };
-          const nextEntries: Record<string, any> = {};
-
-          for (const rawKey of Object.keys(prevEntries)) {
-            const k = String(rawKey ?? "").trim();
-            if (!k) continue;
-
-            const e = prevEntries[rawKey] ?? {};
-            nextEntries[k] = {
-              ...defaultEntry,
-              ...e,
-              passiveSkillNames: Array.isArray(e.passiveSkillNames)
-                ? normalizePassiveSkillNames(e.passiveSkillNames)
-                : [],
-            };
-          }
-
-          return {
-            ...prev,
-            entries: nextEntries,
-          };
-        }
-
-        return persistedState;
+        return normalizePersistedState(persistedState);
       },
     }
   )

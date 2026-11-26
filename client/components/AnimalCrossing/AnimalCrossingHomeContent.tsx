@@ -1,5 +1,6 @@
 // client/components/AnimalCrossing/AnimalCrossingHomeContent.tsx
 import React, { useMemo, useState, useCallback, useEffect } from "react";
+import { useBannerClearance } from "@/lib/useBannerClearance";
 import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
@@ -128,6 +129,7 @@ function formatDay2(d: Date) {
 }
 
 const AnimalCrossingHomeContent: React.FC<AnimalCrossingHomeContentProps> = ({ onBackToCollections }) => {
+  const bannerClearance = useBannerClearance();
   const [mainTab, setMainTab] = useState<MainTab>("collectibles");
   const [collectiblesView, setCollectiblesView] = useState<CollectiblesView>("menu");
   const [collectibleTab, setCollectibleTab] = useState<CollectibleTab>("villagers");
@@ -604,7 +606,7 @@ const AnimalCrossingHomeContent: React.FC<AnimalCrossingHomeContentProps> = ({ o
           </LiquidGlass>
         }
         rightActions={
-          <Pressable onPress={onBackToCollections} className="px-3 py-1 rounded-full bg-slate-900 border border-slate-700">
+          <Pressable onPress={onBackToCollections} hitSlop={{ top: 8, bottom: 16, left: 12, right: 12 }} accessibilityRole="button" className="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700">
             <Text className="text-[11px] text-slate-300 font-semibold">Change Collection</Text>
           </Pressable>
         }
@@ -737,7 +739,7 @@ const AnimalCrossingHomeContent: React.FC<AnimalCrossingHomeContentProps> = ({ o
                   </View>
                 </View>
 
-                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 70 }}>
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bannerClearance }}>
                   <View className="px-1">
                     {COLLECTIBLE_TILE_ROWS.map((row, rowIdx) => (
                       <View
@@ -805,7 +807,7 @@ const AnimalCrossingHomeContent: React.FC<AnimalCrossingHomeContentProps> = ({ o
               </View>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 70 }}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bannerClearance }}>
               <View className="px-1">
                 {COLLECTIBLE_TILE_ROWS.map((row, rowIdx) => (
                   <View
@@ -871,7 +873,7 @@ const AnimalCrossingHomeContent: React.FC<AnimalCrossingHomeContentProps> = ({ o
 
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 30 }}
+              contentContainerStyle={{ paddingBottom: bannerClearance }}
               style={{ marginTop: 12 }}
             >
               <View className="mb-2">

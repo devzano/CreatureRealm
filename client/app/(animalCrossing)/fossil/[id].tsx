@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -127,7 +128,8 @@ function CuratorNote({ label, value }: { label: string; value?: string | null })
 
 export default function FossilDetailPage() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = String(params.id ?? "");
   const fossilName = useMemo(() => decodeURIComponent(rawId), [rawId]);
 
@@ -284,14 +286,14 @@ export default function FossilDetailPage() {
 
   const goPiece = useCallback(
     (name: string) => {
-      router.push({ pathname: "/fossil/[id]", params: { id: encodeURIComponent(name) } } as any);
+      openAcDetail("fossil", encodeURIComponent(name));
     },
     [router]
   );
 
   const goGroup = useCallback(() => {
     if (!fossilGroup) return;
-    router.push({ pathname: "/fossil-group/[id]", params: { id: encodeURIComponent(fossilGroup) } } as any);
+    openAcDetail("fossil-group", encodeURIComponent(fossilGroup));
   }, [router, fossilGroup]);
 
   const showMainSpinner = loading || (fossilGroup && relatedLoading);

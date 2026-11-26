@@ -78,7 +78,7 @@ export default function TabsLayout() {
           options={{
             title: "Home",
             tabBarIcon: ({ color, size }) => (
-              <MaterialIcons name="sports-esports" color={color} size={size} />
+              <MaterialIcons name="sports-esports" color={color as string} size={size} />
             ),
           }}
         />

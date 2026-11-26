@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, ActivityIndicator, ScrollView } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -95,7 +96,8 @@ function interiorAccent(category?: string | null) {
 }
 
 export default function InteriorDetailPage() {
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = (params as any)?.id;
   const id = useMemo(() => decodeURIComponent(String(rawId ?? "").trim()), [rawId]);
 

@@ -1,5 +1,6 @@
 // components/PokemonEvolutionLine.tsx
 import React, { useCallback, useEffect, useState } from "react";
+import { useDuoSplit } from "@/lib/duoSplit";
 import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { useRouter } from "expo-router";
@@ -29,6 +30,7 @@ const PokemonEvolutionLine: React.FC<PokemonEvolutionLineProps> = ({
   evolutionRequirementForCurrent,
 }) => {
   const router = useRouter();
+  const duoSplit = useDuoSplit();
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -168,6 +170,11 @@ const PokemonEvolutionLine: React.FC<PokemonEvolutionLineProps> = ({
     if (!selectedName) return;
 
     setSheetVisible(false);
+
+    if (duoSplit?.inDetailPane && !gameId) {
+      duoSplit.open({ kind: "pokemon", id: selectedName.toLowerCase() });
+      return;
+    }
 
     router.push({
       pathname: "/pokemon/[id]",

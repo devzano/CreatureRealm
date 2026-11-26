@@ -1,16 +1,23 @@
 // components/Pokemon/PokemonHomeContent.tsx
 import React, { useMemo, useState, useRef } from "react";
-import { View, Text, Pressable, TextInput, ScrollView } from "react-native";
+import { useBannerClearance } from "@/lib/useBannerClearance";
+import { View, Text, Pressable, TextInput, ScrollView, type ScrollViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
+import { useDuoRail } from "@/lib/useDuoRail";
 import PokemonNationalDex, { type DexViewMode } from "@/components/Pokemon/PokemonNationalDex";
 import { games } from "@/lib/pokemon/gameFilters";
 import LiquidGlass from "../ui/LiquidGlass";
 
-import PokemonMapsTab, { type PokemonMapKey } from "@/components/Pokemon/PokemonMapsTab";
+import PokemonMapsTab, {
+  PokemonMapsIndex,
+  type PokemonMapKey,
+  type MapGameKey,
+  type PokemonMapsTabHandle,
+} from "@/components/Pokemon/PokemonMapsTab";
 import PokemonMapsOverlay from "@/components/Pokemon/PokemonMapsOverlay";
 import AppImages from "@/constants/images";
 
@@ -42,10 +49,14 @@ function getGameSectionBadge(sectionKey: GameSectionKey): string {
 const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollections }) => {
   const router = useRouter();
 
-  const gamesScrollRef = useRef<ScrollView | null>(null);
+  const gamesScrollRef = useRef<ScrollViewInstance | null>(null);
   const sectionOffsetsRef = useRef<Record<string, number>>({});
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("dex");
+  const duoRail = useDuoRail();
+  const bannerClearance = useBannerClearance();
+  const mapsTabRef = useRef<PokemonMapsTabHandle | null>(null);
+  const [mapIndexKeys, setMapIndexKeys] = useState<MapGameKey[]>([]);
   const [search, setSearch] = useState("");
   const [selectedMap, setSelectedMap] = useState<PokemonMapKey | null>(null);
 
@@ -69,7 +80,7 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
       case "dex":
         return "Browse every Pokémon by National Dex number.";
       case "maps":
-        return "Explore full region maps powered by GamerGuides.com.";
+        return "Explore full region maps";
       case "games":
         return "Pick a specific game to view its in-game Pokédex and completion.";
       default:
@@ -141,12 +152,51 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
     }
   };
 
+  const gamesIndex =
+    gamesIndexSections.length > 0 ? (
+      <View
+        style={{
+          alignSelf: duoRail.active ? "center" : "flex-end",
+          paddingVertical: duoRail.active ? 8 : 4,
+          paddingHorizontal: 4,
+          borderRadius: 999,
+          backgroundColor: "rgba(15,23,42,0.96)",
+          borderWidth: 1,
+          borderColor: "rgba(51,65,85,1)",
+        }}
+      >
+        {gamesIndexSections.map((sectionKey) => (
+          <Pressable
+            key={sectionKey}
+            onPress={() => scrollToSection(sectionKey)}
+            hitSlop={{ left: 12, right: 12 }}
+            style={{ paddingVertical: duoRail.active ? 5 : 4, paddingHorizontal: duoRail.active ? 10 : 6, alignItems: "center" }}
+          >
+            <Text className={duoRail.active ? "text-[15px] font-semibold text-slate-300" : "text-[13px] text-slate-400"}>
+              {getGameSectionBadge(sectionKey)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    ) : null;
+
   return (
     <>
       <PageWrapper
       hideBackButton
       title={pageTitle}
       subtitle={pageSubtitle}
+      rail={
+        activeTab === "games" ? (
+          gamesIndex
+        ) : activeTab === "maps" && mapIndexKeys.length > 0 ? (
+          <PokemonMapsIndex
+            vertical
+            keys={mapIndexKeys}
+            onSelect={(key) => mapsTabRef.current?.scrollToGroup(key)}
+          />
+        ) : undefined
+      }
       leftActions={
         <LiquidGlass
           glassEffectStyle="clear"
@@ -166,7 +216,7 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
         </LiquidGlass>
       }
       rightActions={
-        <Pressable onPress={onBackToCollections} className="px-3 py-1 rounded-full bg-slate-900 border border-slate-700">
+        <Pressable onPress={onBackToCollections} hitSlop={{ top: 8, bottom: 16, left: 12, right: 12 }} accessibilityRole="button" className="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700">
           <Text className="text-[11px] text-slate-300 font-semibold">Change Collection</Text>
         </Pressable>
       }
@@ -227,11 +277,19 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
         </View>
       </View>
 
-      {activeTab === "maps" && <PokemonMapsTab search={search} onOpenMap={setSelectedMap} />}
+      {activeTab === "maps" && (
+        <PokemonMapsTab
+          ref={mapsTabRef}
+          search={search}
+          onOpenMap={setSelectedMap}
+          hideIndex={duoRail.active}
+          onSectionsChange={setMapIndexKeys}
+        />
+      )}
 
       {activeTab === "games" && (
         <View className="flex-1" style={{ position: "relative" }}>
-          <ScrollView ref={gamesScrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 70 }}>
+          <ScrollView ref={gamesScrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: bannerClearance }}>
             <View className="w-full">
               <View className="mt-1 mb-1 px-1" />
 
@@ -507,30 +565,10 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
             </View>
           </ScrollView>
 
-          {/* Generation index on the right side */}
-          {gamesIndexSections.length > 0 && (
+          {/* Generation index on the right side (moves into the Duo rail when available) */}
+          {gamesIndex && !duoRail.active && (
             <View pointerEvents="box-none" style={{ position: "absolute", right: 0, top: 4, bottom: 16, justifyContent: "center", paddingRight: 2 }}>
-              <View
-                style={{
-                  alignSelf: "flex-end",
-                  paddingVertical: 4,
-                  paddingHorizontal: 4,
-                  borderRadius: 999,
-                  backgroundColor: "rgba(15,23,42,0.96)",
-                  borderWidth: 1,
-                  borderColor: "rgba(51,65,85,1)",
-                }}
-              >
-                {gamesIndexSections.map((sectionKey) => (
-                  <Pressable
-                    key={sectionKey}
-                    onPress={() => scrollToSection(sectionKey)}
-                    style={{ paddingVertical: 4, paddingHorizontal: 6, alignItems: "center" }}
-                  >
-                    <Text className="text-[13px] text-slate-400">{getGameSectionBadge(sectionKey)}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              {gamesIndex}
             </View>
           )}
         </View>

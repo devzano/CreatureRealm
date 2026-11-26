@@ -1,6 +1,7 @@
 // components/Pokemon/PokemonMapsTab.tsx
-import React, { useMemo, useRef, useCallback } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import React, { useMemo, useRef, useCallback, useEffect, useImperativeHandle } from "react";
+import { useBannerClearance } from "@/lib/useBannerClearance";
+import { View, Text, Pressable, ScrollView, type ScrollViewInstance } from "react-native";
 import MapCard from "../MapCard";
 import { Image as ExpoImage } from "expo-image";
 import LocalIcon from "@/components/LocalIcon";
@@ -29,14 +30,107 @@ type MapCardConfig = React.ComponentProps<typeof MapCard> & {
   gameKey: MapGameKey;
 };
 
+const MAP_GAME_ORDER: MapGameKey[] = ["za", "la", "sv", "bdsp"];
+
+const MAP_GAME_META: Record<MapGameKey, { title: string; subtitle: string; shortLabel: string; rightIndexIcon?: any }> = {
+  za: {
+    title: "Pokémon Legends: Z-A",
+    subtitle: "Kalos • Lumiose City",
+    shortLabel: "Z-A",
+    rightIndexIcon: AppImages.zaPokemonLogo,
+  },
+  la: {
+    title: "Pokémon Legends: Arceus",
+    subtitle: "Hisui • Fieldlands, Highlands, Village & more",
+    shortLabel: "PLA",
+    rightIndexIcon: AppImages.arceusPokemonLogo,
+  },
+  sv: {
+    title: "Pokémon Scarlet & Violet",
+    subtitle: "Paldea • Mainland, Kitakami, Terarium & side areas",
+    shortLabel: "SV",
+    rightIndexIcon: AppImages.svPokemonLogo,
+  },
+  bdsp: {
+    title: "Brilliant Diamond & Shining Pearl",
+    subtitle: "Sinnoh • Grand Underground",
+    shortLabel: "BDSP",
+    rightIndexIcon: AppImages.bdspPokemonLogo,
+  },
+};
+
+export type PokemonMapsTabHandle = { scrollToGroup: (key: MapGameKey) => void };
+
+/** Game-logo jump index. `vertical` = larger version for the iPhone Duo side rail. */
+export function PokemonMapsIndex({
+  keys,
+  onSelect,
+  vertical = false,
+}: {
+  keys: MapGameKey[];
+  onSelect: (key: MapGameKey) => void;
+  vertical?: boolean;
+}) {
+  if (keys.length === 0) return null;
+  return (
+    <View
+      style={{
+        alignSelf: vertical ? "center" : "flex-end",
+        paddingVertical: vertical ? 8 : 6,
+        paddingHorizontal: 6,
+        borderRadius: 999,
+        backgroundColor: "rgba(15,23,42,0.96)",
+        borderWidth: 1,
+        borderColor: "rgba(51,65,85,1)",
+        gap: vertical ? 10 : 6,
+      }}
+    >
+      {keys.map((key) => {
+        const meta = MAP_GAME_META[key];
+        const base = key === "la" || key === "bdsp" ? 26 : 22;
+        const iconSize = vertical ? base + 6 : base;
+        return (
+          <Pressable
+            key={key}
+            onPress={() => onSelect(key)}
+            hitSlop={vertical ? { left: 12, right: 12 } : undefined}
+            accessibilityRole="button"
+            accessibilityLabel={`Jump to ${meta.title}`}
+            style={{ paddingVertical: 4, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" }}
+          >
+            {meta.rightIndexIcon ? (
+              <LocalIcon
+                source={meta.rightIndexIcon}
+                size={iconSize}
+                style={{ borderRadius: 6, opacity: 0.95 }}
+                contentFit="contain"
+              />
+            ) : (
+              <Text className="text-[10px] text-slate-400">{meta.shortLabel}</Text>
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 type PokemonMapsTabProps = {
   search: string;
   onOpenMap?: (key: PokemonMapKey) => void;
+  /** Hide the in-tab index (e.g. when it is rendered on the Duo rail instead). */
+  hideIndex?: boolean;
+  /** Reports which game sections are currently shown, for an external index. */
+  onSectionsChange?: (keys: MapGameKey[]) => void;
+  ref?: React.Ref<PokemonMapsTabHandle>;
 };
 
-export default function PokemonMapsTab({ search, onOpenMap }: PokemonMapsTabProps) {
-  const mapsScrollRef = useRef<ScrollView | null>(null);
+export type { MapGameKey };
+
+export default function PokemonMapsTab({ search, onOpenMap, hideIndex = false, onSectionsChange, ref }: PokemonMapsTabProps) {
+  const mapsScrollRef = useRef<ScrollViewInstance | null>(null);
   const mapGroupOffsetsRef = useRef<Record<string, number>>({});
+  const bannerClearance = useBannerClearance();
 
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
@@ -345,43 +439,12 @@ export default function PokemonMapsTab({ search, onOpenMap }: PokemonMapsTabProp
       groups[card.gameKey].push(card);
     });
 
-    const meta: Record<MapGameKey, { title: string; subtitle: string; shortLabel: string; rightIndexIcon?: any }> = {
-      za: {
-        title: "Pokémon Legends: Z-A",
-        subtitle: "Kalos • Lumiose City",
-        shortLabel: "Z-A",
-        rightIndexIcon: AppImages.zaPokemonLogo,
-      },
-      la: {
-        title: "Pokémon Legends: Arceus",
-        subtitle: "Hisui • Fieldlands, Highlands, Village & more",
-        shortLabel: "PLA",
-        rightIndexIcon: AppImages.arceusPokemonLogo,
-      },
-      sv: {
-        title: "Pokémon Scarlet & Violet",
-        subtitle: "Paldea • Mainland, Kitakami, Terarium & side areas",
-        shortLabel: "SV",
-        rightIndexIcon: AppImages.svPokemonLogo,
-      },
-      bdsp: {
-        title: "Brilliant Diamond & Shining Pearl",
-        subtitle: "Sinnoh • Grand Underground",
-        shortLabel: "BDSP",
-        rightIndexIcon: AppImages.bdspPokemonLogo,
-      },
-    };
-
-    const order: MapGameKey[] = ["za", "la", "sv", "bdsp"];
-
-    return order
+    return MAP_GAME_ORDER
       .filter((key) => groups[key].length > 0)
       .map((key) => ({
         key,
-        title: meta[key].title,
-        subtitle: meta[key].subtitle,
-        shortLabel: meta[key].shortLabel,
-        rightIndexIcon: meta[key].rightIndexIcon,
+        title: MAP_GAME_META[key].title,
+        subtitle: MAP_GAME_META[key].subtitle,
         cards: groups[key],
       }));
   }, [filteredMapCards]);
@@ -393,10 +456,17 @@ export default function PokemonMapsTab({ search, onOpenMap }: PokemonMapsTabProp
     }
   }, []);
 
+  useImperativeHandle(ref, () => ({ scrollToGroup: scrollToMapGroup }), [scrollToMapGroup]);
+
+  const sectionKeysSig = mapSections.map((section) => section.key).join(",");
+  useEffect(() => {
+    onSectionsChange?.(sectionKeysSig ? (sectionKeysSig.split(",") as MapGameKey[]) : []);
+  }, [sectionKeysSig, onSectionsChange]);
+
   return (
     <>
       <View className="flex-1" style={{ position: "relative" }}>
-        <ScrollView ref={mapsScrollRef} contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 70 }}>
+        <ScrollView ref={mapsScrollRef} contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: bannerClearance }}>
           <View className="w-full">
             {filteredMapCards.length === 0 ? (
               <View className="mt-6 items-center">
@@ -432,7 +502,7 @@ export default function PokemonMapsTab({ search, onOpenMap }: PokemonMapsTabProp
           </View>
         </ScrollView>
 
-        {mapSections.length > 0 && (
+        {!hideIndex && mapSections.length > 0 && (
           <View
             pointerEvents="box-none"
             style={{
@@ -444,49 +514,10 @@ export default function PokemonMapsTab({ search, onOpenMap }: PokemonMapsTabProp
               paddingRight: 2,
             }}
           >
-            <View
-              style={{
-                alignSelf: "flex-end",
-                paddingVertical: 6,
-                paddingHorizontal: 6,
-                borderRadius: 999,
-                backgroundColor: "rgba(15,23,42,0.96)",
-                borderWidth: 1,
-                borderColor: "rgba(51,65,85,1)",
-                gap: 6,
-              }}
-            >
-              {mapSections.map((section) => {
-                const iconSize = section.key === "la" || section.key === "bdsp" ? 26 : 22;
-
-                return (
-                  <Pressable
-                    key={section.key}
-                    onPress={() => scrollToMapGroup(section.key as MapGameKey)}
-                    style={{
-                      paddingVertical: 4,
-                      paddingHorizontal: 4,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    {section.rightIndexIcon ? (
-                      <LocalIcon
-                        source={section.rightIndexIcon}
-                        size={iconSize}
-                        style={{
-                          borderRadius: 6,
-                          opacity: 0.95,
-                        }}
-                        contentFit="contain"
-                      />
-                    ) : (
-                      <Text className="text-[10px] text-slate-400">{section.shortLabel}</Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+            <PokemonMapsIndex
+              keys={mapSections.map((section) => section.key)}
+              onSelect={scrollToMapGroup}
+            />
           </View>
         )}
       </View>

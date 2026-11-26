@@ -4,6 +4,7 @@ import { Modal, View, TouchableWithoutFeedback, Keyboard, Platform, StyleSheet, 
 import LiquidGlass from "@/components/ui/LiquidGlass";
 import { useTheme } from "@/context/themeContext";
 import AppColors from "@/constants/colors";
+import { useScreenInsets } from "@/lib/duoSplit";
 
 type BottomSheetModalProps = {
   visible: boolean;
@@ -30,6 +31,9 @@ const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
   const [sheetHeight, setSheetHeight] = useState(0);
   const { isDarkMode } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
+  // Whole-screen insets: the sheet is a full-screen modal even when opened from a split pane.
+  const screenInsets = useScreenInsets();
+  const statusStrip = screenInsets.right >= 44 ? screenInsets.right : 0;
 
   useEffect(() => {
     const showEvent =
@@ -98,7 +102,12 @@ const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
         </TouchableWithoutFeedback>
 
         <View
-          style={[styles.sheetWrapper, { marginBottom: bottomOffset }]}
+          style={[
+            styles.sheetWrapper,
+            { marginBottom: bottomOffset },
+            // iPhone Duo: keep the sheet (and its close button) out of the vertical status strip.
+            statusStrip > 0 && { paddingRight: statusStrip },
+          ]}
           onLayout={(e) => {
             setSheetHeight(e.nativeEvent.layout.height);
           }}
@@ -125,7 +134,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   sheetWrapper: {
     width: "100%",

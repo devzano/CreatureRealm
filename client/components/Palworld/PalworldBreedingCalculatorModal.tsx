@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { WebView } from "react-native-webview";
-import type { WebView as WebViewType, WebViewMessageEvent } from "react-native-webview";
+import type { WebViewRef } from "react-native-webview";
 import * as WebBrowser from "expo-web-browser";
 import { useUiOverlayStore } from "@/store/uiOverlayStore";
 
@@ -21,7 +21,7 @@ const PalworldBreedingCalculatorModal: React.FC<
   const insets = useSafeAreaInsets();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-  const webViewRef = useRef<WebViewType | null>(null);
+  const webViewRef = useRef<WebViewRef | null>(null);
 
   const setFullscreenOverlayVisible = useUiOverlayStore(
     (s) => s.setFullscreenOverlayVisible
@@ -46,7 +46,7 @@ const PalworldBreedingCalculatorModal: React.FC<
     webViewRef.current?.reload();
   };
 
-  const handleMessage = (_event: WebViewMessageEvent) => {
+  const handleMessage = (_event: import("react-native-webview").WebViewMessageEvent) => {
     // no-op (kept so modal mirrors your map modal shape)
   };
 
@@ -58,6 +58,7 @@ const PalworldBreedingCalculatorModal: React.FC<
           {
             paddingTop: insets.top || 12,
             paddingBottom: insets.bottom || 12,
+            paddingRight: insets.right,
           },
         ]}
       >
@@ -75,17 +76,17 @@ const PalworldBreedingCalculatorModal: React.FC<
 
             <View style={styles.titleWrapper}>
               <Text style={styles.title}>Breeding Calculator</Text>
-              <Text style={styles.subtitle}>Palworld • palworld.gg</Text>
+              <Text style={styles.subtitle}>Palworld</Text>
             </View>
           </View>
 
-          <TouchableOpacity
+          {/* <TouchableOpacity
             onPress={handleOpenInBrowser}
             style={styles.secondaryButton}
           >
             <MaterialIcons name="open-in-new" size={18} color="#E5E7EB" />
             <Text style={styles.secondaryButtonText}>Open in browser</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
 
         {/* Disclaimer strip */}
@@ -176,7 +177,7 @@ const PalworldBreedingCalculatorModal: React.FC<
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 9999,
     elevation: 9999,
   },
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 10,

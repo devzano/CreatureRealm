@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -154,7 +155,8 @@ function StylistNote({ label, value }: { label: string; value?: string | null })
 
 export default function ClothingDetailPage() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = String(params.id ?? "");
   const clothingName = useMemo(() => decodeURIComponent(rawId), [rawId]);
 
@@ -348,7 +350,7 @@ export default function ClothingDetailPage() {
 
   const goRelated = useCallback(
     (name: string) => {
-      router.push({ pathname: "/clothing/[id]", params: { id: encodeURIComponent(name) } } as any);
+      openAcDetail("clothing", encodeURIComponent(name));
     },
     [router]
   );

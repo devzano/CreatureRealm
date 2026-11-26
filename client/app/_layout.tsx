@@ -5,7 +5,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AppState,
   type AppStateStatus,
-  InteractionManager,
   Linking,
   Platform,
   View,
@@ -123,7 +122,7 @@ export default function RootLayout() {
           checkUpdates(),
         ]);
 
-        InteractionManager.runAfterInteractions(() => {
+        requestIdleCallback(() => {
           NON_BLOCKING_IMAGES.forEach((image) => {
             Asset.fromModule(image).downloadAsync().catch(() => { });
           });

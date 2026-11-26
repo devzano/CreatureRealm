@@ -308,14 +308,16 @@ function parseCardSection(html: string, category: Exclude<PaldbUpdateCategory, "
         : absUrl(`/en/${normalizedHref}`)
       : null;
 
-    const fallbackIdParts = [
-      slugify(title) || "entry",
+    const idParts = [
+      category,
+      hrefSlug || "entry",
+      slugify(title) || null,
       date ? slugify(date) : null,
       String(index),
     ].filter(Boolean);
 
     items.push({
-      id: `${category}-${hrefSlug || fallbackIdParts.join("-")}`,
+      id: idParts.join("-"),
       category,
       title,
       description: description || "Open to view the update summary.",
@@ -344,6 +346,36 @@ function parseCardSection(html: string, category: Exclude<PaldbUpdateCategory, "
   return items;
 }
 
+function isPatchNoteCard(item: PaldbUpdateListItem) {
+  const searchableText = `${item.title} ${item.description} ${item.href ?? ""} ${item.url ?? ""}`;
+  return /\bpatch\s*notes?\b|\bpatch\b|\bhotfix\b|\bbug\s*fix(?:es)?\b|\bv\d+(?:\.\d+)+\b/i.test(searchableText);
+}
+
+function copyUpdateToCategory(
+  item: PaldbUpdateListItem,
+  category: Exclude<PaldbUpdateCategory, "versionChanges">,
+  index: number
+): PaldbUpdateListItem {
+  if (item.category === category) return item;
+
+  return {
+    ...item,
+    category,
+    id: `${category}-${item.id}-${index}`,
+    prefetchedDetail: item.prefetchedDetail
+      ? {
+          ...item.prefetchedDetail,
+          sections: item.prefetchedDetail.sections.map((section) => ({
+            ...section,
+            paragraphs: [...section.paragraphs],
+            bullets: [...section.bullets],
+          })),
+          imageUrls: [...item.prefetchedDetail.imageUrls],
+        }
+      : null,
+  };
+}
+
 function extractMainDetailBody(html: string) {
   const body =
     firstMatch(html, /<div[^>]+class=['"]card-body clearfix['"][^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/i) ??
@@ -354,10 +386,14 @@ function extractMainDetailBody(html: string) {
 }
 
 export function parsePaldbHomeUpdatesHtml(html: string): PaldbHomeUpdates {
+  const contentUpdates = parseCardSection(html, "contentUpdates");
+  const parsedPatchNotes = parseCardSection(html, "patchNotes");
+  const patchNotesSource = parsedPatchNotes.length > 0 ? parsedPatchNotes : contentUpdates.filter(isPatchNoteCard);
+
   return {
     versionChanges: [],
-    contentUpdates: parseCardSection(html, "contentUpdates"),
-    patchNotes: parseCardSection(html, "patchNotes"),
+    contentUpdates,
+    patchNotes: patchNotesSource.map((item, index) => copyUpdateToCategory(item, "patchNotes", index)),
   };
 }
 

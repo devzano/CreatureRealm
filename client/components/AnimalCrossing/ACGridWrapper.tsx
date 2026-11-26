@@ -1,6 +1,18 @@
 // components/AnimalCrossing/ACGridWrapper.tsx
-import React from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import { View, Text, FlatList, ActivityIndicator, RefreshControl, Pressable } from "react-native";
+import { usePaneSize } from "@/lib/duoSplit";
+
+const WIDE_BREAKPOINT = 540;
+
+/** Column count of the enclosing ACGridWrapper, so tiles can size themselves to match. */
+const ACGridColumnsContext = createContext(3);
+
+/** Width style for a grid tile: one column of the enclosing ACGridWrapper. */
+export function useACTileWidthStyle() {
+  const columns = useContext(ACGridColumnsContext);
+  return useMemo(() => ({ width: `${100 / columns}%` as `${number}%` }), [columns]);
+}
 
 type FooterMode = "more" | "end";
 
@@ -39,6 +51,7 @@ type ACGridWrapperProps<T> = {
 };
 
 export default function ACGridWrapper<T>(props: ACGridWrapperProps<T>) {
+  const { width } = usePaneSize();
   const {
     isInitialLoading,
     initialLoadingText,
@@ -63,7 +76,7 @@ export default function ACGridWrapper<T>(props: ACGridWrapperProps<T>) {
     refreshing = false,
     onRefresh,
 
-    numColumns = 3,
+    numColumns: numColumnsProp = 3,
     contentContainerStyle = { paddingHorizontal: 4, paddingBottom: 24 },
     columnWrapperStyle,
     keyboardShouldPersistTaps = "handled",
@@ -82,6 +95,8 @@ export default function ACGridWrapper<T>(props: ACGridWrapperProps<T>) {
     listHeaderComponent,
     listFooterComponent,
   } = props;
+
+  const numColumns = width >= WIDE_BREAKPOINT ? numColumnsProp + 1 : numColumnsProp;
 
   if (isInitialLoading) {
     return (
@@ -139,7 +154,9 @@ export default function ACGridWrapper<T>(props: ACGridWrapperProps<T>) {
     );
 
   return (
+    <ACGridColumnsContext.Provider value={numColumns}>
     <FlatList
+      key={numColumns}
       data={data}
       keyExtractor={keyExtractor}
       renderItem={renderItem as any}
@@ -171,5 +188,6 @@ export default function ACGridWrapper<T>(props: ACGridWrapperProps<T>) {
       }
       ListFooterComponent={listFooterComponent ?? defaultFooter}
     />
+    </ACGridColumnsContext.Provider>
   );
 }

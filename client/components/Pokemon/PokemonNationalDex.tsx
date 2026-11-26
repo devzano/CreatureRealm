@@ -1,6 +1,8 @@
 // components/Pokemon/PokemonNationalDex.tsx
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { View, Text, FlatList, ActivityIndicator, Pressable } from "react-native";
+import { useDuoSplit, usePaneSize } from "@/lib/duoSplit";
+import { useBannerClearance } from "@/lib/useBannerClearance";
+import { View, Text, FlatList, ActivityIndicator, Pressable, useWindowDimensions } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { useRouter } from "expo-router";
 import { getPokemonList, extractPokemonIdFromUrl, type PokemonListResult, type PokemonListResponse } from "@/lib/pokemon/index";
@@ -34,17 +36,29 @@ function transformResponse(res: PokemonListResponse): ListItem[] {
 }
 
 type DexTileProps = {
+  numCols?: number;
   item: ListItem;
   onPress: (name: string) => void;
+  /** Showing in the iPhone Duo detail pane. */
+  selected?: boolean;
 };
 
-const DexTile: React.FC<DexTileProps> = React.memo(({ item, onPress }) => {
+const DexTile: React.FC<DexTileProps> = React.memo(({ item, onPress, numCols = 3, selected = false }) => {
   const spriteUrl =
     "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/" + item.id + ".png";
 
   return (
-    <Pressable onPress={() => onPress(item.name)} className="w-1/3 p-1">
-      <View className="rounded-3xl p-3 border mb-1 bg-slate-900/80 border-slate-700 items-center">
+    <Pressable
+      onPress={() => onPress(item.name)}
+      style={{ width: `${100 / numCols}%` as any }}
+      className="p-1"
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+    >
+      <View
+        className="rounded-3xl p-3 border mb-1 bg-slate-900/80 border-slate-700 items-center"
+        style={selected ? { borderColor: "rgba(34,211,238,0.85)", backgroundColor: "rgba(8,47,73,0.85)", borderWidth: 2 } : undefined}
+      >
         <ExpoImage
           source={{ uri: spriteUrl }}
           style={{ width: 60, height: 60 }}
@@ -65,7 +79,13 @@ DexTile.displayName = "DexTile";
 
 const PokemonNationalDex: React.FC<PokemonNationalDexProps> = ({ search, from, to, viewMode }) => {
   void viewMode;
+  const { width } = usePaneSize();
+  const numCols = width >= 540 ? 4 : 3;
+  const duoSplit = useDuoSplit();
+  const selectedName = duoSplit?.selection?.kind === "pokemon" ? duoSplit.selection.id : null;
+  const openInSplit = duoSplit?.open; // stable; avoids re-rendering every tile on selection
   const router = useRouter();
+  const bannerClearance = useBannerClearance();
 
   const [allItems, setAllItems] = useState<ListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -141,15 +161,22 @@ const PokemonNationalDex: React.FC<PokemonNationalDexProps> = ({ search, from, t
   }, [rangedItems, normalizedQuery]);
 
   const handlePress = useCallback((name: string) => {
+    // iPhone Duo unfolded: show the detail in the other half of the screen.
+    if (openInSplit) {
+      openInSplit({ kind: "pokemon", id: name });
+      return;
+    }
     router.push({
       pathname: "/pokemon/[id]",
       params: { id: name },
     } as any);
-  }, [router]);
+  }, [router, openInSplit]);
 
   const renderItem = useCallback(
-    ({ item }: { item: ListItem }) => <DexTile item={item} onPress={handlePress} />,
-    [handlePress]
+    ({ item }: { item: ListItem }) => (
+      <DexTile item={item} onPress={handlePress} numCols={numCols} selected={item.name === selectedName} />
+    ),
+    [handlePress, numCols, selectedName]
   );
 
   if (loading && allItems.length === 0) {
@@ -179,11 +206,13 @@ const PokemonNationalDex: React.FC<PokemonNationalDexProps> = ({ search, from, t
 
   return (
     <FlatList
+      key={numCols}
       data={filteredItems}
       keyExtractor={(item) => String(item.id)}
       renderItem={renderItem}
-      numColumns={3}
-      contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 24 }}
+      extraData={`${numCols}:${selectedName ?? ""}`}
+      numColumns={numCols}
+      contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: bannerClearance }}
       initialNumToRender={24}
       maxToRenderPerBatch={24}
       windowSize={12}

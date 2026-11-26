@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -162,7 +163,8 @@ function ThumbBox({
 
 export default function ArtDetailPage() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = String(params.id ?? "");
   const artName = useMemo(() => decodeURIComponent(rawId), [rawId]);
 
@@ -331,7 +333,7 @@ export default function ArtDetailPage() {
 
   const goRelatedArt = useCallback(
     (name: string) => {
-      router.push({ pathname: "/art/[id]", params: { id: encodeURIComponent(name) } } as any);
+      openAcDetail("art", encodeURIComponent(name));
     },
     [router]
   );

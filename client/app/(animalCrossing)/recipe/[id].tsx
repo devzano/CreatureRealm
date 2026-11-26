@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from "react"
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -138,7 +139,8 @@ function RainbowNote({ label, value }: { label: string; value?: string | null })
 }
 
 export default function RecipeDetailPage() {
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = String((params as any).id ?? "");
   const recipeName = useMemo(() => decodeURIComponent(rawId), [rawId]);
   const key = useMemo(() => `recipe:${String(recipeName ?? "").trim()}`, [recipeName]);

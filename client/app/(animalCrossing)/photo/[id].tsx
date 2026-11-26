@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useDetailParams, useOpenAcDetail } from "@/lib/duoSplit";
 import { Image as ExpoImage } from "expo-image";
 
 import PageWrapper from "@/components/PageWrapper";
@@ -139,7 +140,8 @@ function PhotoNote({ label, value }: { label: string; value?: string | null }) {
 
 export default function PhotoDetailPage() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const params = useDetailParams();
+  const openAcDetail = useOpenAcDetail();
   const rawId = String(params.id ?? "");
   const photoName = useMemo(() => decodeURIComponent(rawId), [rawId]);
 
@@ -327,7 +329,7 @@ export default function PhotoDetailPage() {
 
   const goRelated = useCallback(
     (name: string) => {
-      router.push({ pathname: "/photos/[id]", params: { id: encodeURIComponent(name) } } as any);
+      openAcDetail("photo", encodeURIComponent(name));
     },
     [router]
   );

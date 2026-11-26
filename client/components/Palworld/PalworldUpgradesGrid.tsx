@@ -1,6 +1,6 @@
 // components/Palworld/PalworldUpgradesGrid.tsx
 import React, { useMemo } from "react";
-import { View, Text } from "react-native";
+import { View, Text, useWindowDimensions } from "react-native";
 
 import PalworldDashboardGrid, { type DashboardCategory } from "@/components/Palworld/PalworldDashboardGrid";
 import { usePalworldDashboardOrderStore } from "@/store/palworldDashboardOrderStore";
@@ -246,6 +246,9 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
   search,
   isLoading = false,
 }) => {
+  const { width } = useWindowDimensions();
+  const cols3 = width >= 540 ? 4 : 3;
+  const cols2 = width >= 540 ? 3 : 2;
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
   const filteredPassiveSkills = useMemo(
@@ -508,7 +511,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         render: () => (
           <TowerBossGrid
             items={filteredTowerBosses}
-            numColumns={2}
+            numColumns={cols2}
             emptyText={normalizedSearch ? "No tower bosses match this search." : "No tower bosses found."}
           />
         ),
@@ -536,7 +539,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
 
             <SummonsGrid
               items={filteredSummons}
-              numColumns={2}
+              numColumns={cols2}
               emptyText={normalizedSearch ? "No summons match this search." : "No summons found."}
             />
 
@@ -549,7 +552,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
 
             <RaidsGrid
               items={filteredRaids}
-              numColumns={2}
+              numColumns={cols2}
               emptyText={normalizedSearch ? "No raids match this search." : "No raids found."}
             />
           </View>
@@ -567,7 +570,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         render: (items, ctx) => (
           <PalDungeonsGrid
             items={items as any}
-            numColumns={2}
+            numColumns={cols2}
             emptyText={normalizedSearch ? "No dungeon pals match this search." : "No dungeon pals found."}
             query={ctx.getLocalSearch("dungeons")}
             onQueryChange={(q) => ctx.setLocalSearch("dungeons", q)}
@@ -587,7 +590,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         render: (items, ctx) => (
           <PalMerchantsGrid
             items={items as any}
-            numColumns={2}
+            numColumns={cols2}
             emptyText={normalizedSearch ? "No merchant offers match this search." : "No merchant items found."}
             query={ctx.getLocalSearch("merchants")}
             onQueryChange={(q) => ctx.setLocalSearch("merchants", q)}
@@ -606,7 +609,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         previewItems: filteredBase.slice(0, 6).map((x: any) => ({
           name: `Base Level ${String(x?.level ?? "").trim() || "—"}`,
         })),
-        render: () => <PalBaseGrid index={base} numColumns={2} emptyText="No base levels found. Try a different search." />,
+        render: () => <PalBaseGrid index={base} numColumns={cols2} emptyText="No base levels found. Try a different search." />,
       },
 
       {
@@ -621,7 +624,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
           <PalMissionGrid
             main={filteredMissionsMain}
             sub={filteredMissionsSub}
-            numColumns={2}
+            numColumns={cols2}
             emptyText="No missions found. Try a different search."
             defaultTab="main"
           />
@@ -637,7 +640,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         items: filteredJournals as any[],
         previewItems: toPreviewItems(filteredJournals, 6),
         render: (items) => (
-          <PalJournalGrid items={items as any} numColumns={2} emptyText="No journals found. Try a different search." />
+          <PalJournalGrid items={items as any} numColumns={cols2} emptyText="No journals found. Try a different search." />
         ),
       },
 
@@ -649,7 +652,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         total: technologies?.length ?? 0,
         items: filteredTechnologies as any[],
         previewItems: toPreviewItems(filteredTechnologies, 6),
-        render: (items) => <TechnologyGrid items={items as any} numColumns={3} emptyText="No technologies found. Try a different search." />,
+        render: (items) => <TechnologyGrid items={items as any} numColumns={cols3} emptyText="No technologies found. Try a different search." />,
       },
 
       {
@@ -660,7 +663,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         total: passiveSkills?.length ?? 0,
         items: filteredPassiveSkills as any[],
         previewItems: toPreviewItems(filteredPassiveSkills, 6),
-        render: (items) => <PassiveSkillGrid items={items as any} numColumns={3} emptyText="No passive skills found. Try a different search." />,
+        render: (items) => <PassiveSkillGrid items={items as any} numColumns={cols3} emptyText="No passive skills found. Try a different search." />,
       },
 
       {
@@ -671,7 +674,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         total: surgery?.length ?? 0,
         items: filteredSurgery as any[],
         previewItems: toPreviewItems(filteredSurgery, 6),
-        render: (items) => <SurgeryGrid items={items as any} numColumns={3} emptyText="No surgery entries found. Try a different search." />,
+        render: (items) => <SurgeryGrid items={items as any} numColumns={cols3} emptyText="No surgery entries found. Try a different search." />,
       },
 
       {
@@ -686,7 +689,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
           <StatuePowerGrid
             items={items as any}
             note={statuePower?.note}
-            numColumns={2}
+            numColumns={cols2}
             emptyText="No Statue of Power entries found. Try a different search."
           />
         ),
@@ -709,7 +712,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         render: (items) => (
           <PalEggsGrid
             items={items as any}
-            numColumns={2}
+            numColumns={cols2}
             emptyText={normalizedSearch ? "No eggs match this search." : "No eggs found."}
           />
         ),
@@ -736,7 +739,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
             </View>
             <WorkSuitabilityGrid
               items={filteredWorkSuitability as any}
-              numColumns={3}
+              numColumns={cols3}
               emptyText={
                 normalizedSearch
                   ? "No work suitability entries match this search."
@@ -752,7 +755,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
             </View>
             <WorkPriorityGrid
               items={filteredWorkPriority as any}
-              numColumns={3}
+              numColumns={cols3}
               emptyText={
                 normalizedSearch
                   ? "No work priority entries match this search."
@@ -774,7 +777,7 @@ const PalworldUpgradesGrid: React.FC<PalworldUpgradesGridProps> = ({
         render: (items) => (
           <SkillfruitOrchardGrid
             items={items as any}
-            numColumns={3}
+            numColumns={cols3}
             emptyText={normalizedSearch ? "No skillfruits match this search." : "No skillfruits found."}
           />
         ),

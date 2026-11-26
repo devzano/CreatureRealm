@@ -1,6 +1,6 @@
 // components/Palworld/PalworldItemsGrid.tsx
 import React, { useMemo, useCallback, useRef } from "react";
-import { View, Text, Pressable } from "react-native";
+import { View, Text, Pressable, useWindowDimensions } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 import PalworldDashboardGrid, { type DashboardCategory } from "@/components/Palworld/PalworldDashboardGrid";
@@ -148,6 +148,9 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
   isLoading = false,
   onOpenMaterialWorldMap,
 }) => {
+  const { width } = useWindowDimensions();
+  const cols3 = width >= 540 ? 4 : 3;
+  const cols2 = width >= 540 ? 3 : 2;
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
   const travelOffsetsRef = useRef<Record<TravelIndexKey, number>>({
@@ -349,7 +352,7 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
         render: (items) => (
           <MaterialGrid
             items={items as any}
-            numColumns={3}
+            numColumns={cols3}
             showUnavailable={true}
             emptyText="No materials found. Try a different search."
             onOpenWorldMap={onOpenMaterialWorldMap}
@@ -463,7 +466,7 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
 
               <PalMountsGrid
                 items={filteredMounts}
-                numColumns={3}
+                numColumns={cols3}
                 emptyText="No mounts found. Try a different search."
                 kind="all"
                 onSectionLayout={(kind: any, y: number) => {
@@ -593,7 +596,7 @@ const PalworldItemsGrid: React.FC<PalworldItemsGridProps> = ({
 
             <SphereModuleGrid
               items={filteredSphereModules}
-              numColumns={3}
+              numColumns={cols3}
               showUnavailable={true}
               emptyText="No sphere modules found. Try a different search."
             />

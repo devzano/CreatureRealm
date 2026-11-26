@@ -1,5 +1,6 @@
 // client/components/Palworld/PalworldDetails/UniqueComboSection.tsx
 import React, { useCallback, useMemo, useState } from "react";
+import { useDuoSplit } from "@/lib/duoSplit";
 import { View, Text, Pressable, TouchableOpacity, ScrollView } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -106,14 +107,17 @@ function parsePalSlugFromHref(hrefRaw: string): string | null {
 }
 
 function bestNameFromAnchor(anchorHtml: string): string | null {
-  const alt = firstMatch(anchorHtml, /<img[^>]+alt="([^"]+)"/i);
-  if (alt) return stripTags(alt);
+  // The link text is the display name ("Green Slime"); the <img alt> is the
+  // icon filename ("TYakushimaMonster001iconnormal"), so it's only a last resort.
+  const inner = firstMatch(anchorHtml, /<a[^>]*>([\s\S]*?)<\/a>/i);
+  const innerText = inner ? stripTags(inner) : "";
+  if (innerText) return innerText;
 
   const title = firstMatch(anchorHtml, /title="([^"]+)"/i);
   if (title) return stripTags(title);
 
-  const inner = firstMatch(anchorHtml, /<a[^>]*>([\s\S]*?)<\/a>/i);
-  if (inner) return stripTags(inner);
+  const alt = firstMatch(anchorHtml, /<img[^>]+alt="([^"]+)"/i);
+  if (alt && !/icon/i.test(alt)) return stripTags(alt);
 
   return null;
 }
@@ -182,6 +186,7 @@ export default function PalUniqueComboSection({
   accent?: string | null;
 }) {
   const router = useRouter();
+  const duoSplit = useDuoSplit();
 
   const hasUniqueCombo =
     !!uniqueCombo?.parents?.[0]?.palSlug &&
@@ -233,12 +238,16 @@ export default function PalUniqueComboSection({
         tinted={isChild}
         tintColor={elementColor}
         showFallbackBackground
-        style={{ borderRadius: 999 }}
+        style={{ borderRadius: 999, flexShrink: 1, maxWidth: "100%" }}
       >
         <Pressable
           onPress={() => {
             if (!pal.palSlug) return;
             closeSheet();
+            if (duoSplit?.inDetailPane) {
+              duoSplit.open({ kind: "pal", id: pal.palSlug });
+              return;
+            }
             router.push({
               pathname: "/(palworld)/pal/[id]",
               params: { id: pal.palSlug },
@@ -258,7 +267,9 @@ export default function PalUniqueComboSection({
           ) : (
             <View className="w-6 h-6 rounded-full bg-white/10 border border-white/15" />
           )}
-          <Text className="ml-2 text-[12px] font-semibold text-slate-100">{pal.palName}</Text>
+          <Text className="ml-2 text-[12px] font-semibold text-slate-100 flex-shrink" numberOfLines={1}>
+            {pal.palName}
+          </Text>
         </Pressable>
       </LiquidGlass>
     );
@@ -389,7 +400,7 @@ export default function PalUniqueComboSection({
                 >
                   <View className="flex-row items-center justify-center">
                     <PalChip pal={row.parentA} />
-                    <View className="mx-2">
+                    <View className="mx-1.5">
                       <MaterialCommunityIcons name="plus" size={14} color="#64748b" />
                     </View>
                     <PalChip pal={row.parentB} />

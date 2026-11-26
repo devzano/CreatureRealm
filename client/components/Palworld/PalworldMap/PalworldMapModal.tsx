@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { WebView } from "react-native-webview";
-import type { WebView as WebViewType } from "react-native-webview";
+import type { WebViewRef } from "react-native-webview";
 import * as WebBrowser from "expo-web-browser";
 import { useUiOverlayStore } from "@/store/uiOverlayStore";
 
@@ -743,7 +743,7 @@ const PalworldMapModal: React.FC<PalworldMapModalProps> = ({
   const [activeUrl, setActiveUrl] = useState(url);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-  const webViewRef = useRef<WebViewType | null>(null);
+  const webViewRef = useRef<WebViewRef | null>(null);
 
   const setFullscreenOverlayVisible = useUiOverlayStore(
     (state) => state.setFullscreenOverlayVisible
@@ -809,6 +809,7 @@ const PalworldMapModal: React.FC<PalworldMapModalProps> = ({
           {
             paddingTop: insets.top || 12,
             paddingBottom: bottomPadding,
+            paddingRight: insets.right,
           },
         ]}
       >
@@ -829,20 +830,20 @@ const PalworldMapModal: React.FC<PalworldMapModalProps> = ({
             </View>
           </View>
 
-          <TouchableOpacity
+          {/* <TouchableOpacity
             onPress={handleOpenInBrowser}
             style={styles.secondaryButton}
           >
             <MaterialIcons name="open-in-new" size={18} color="#E5E7EB" />
             <Text style={styles.secondaryButtonText}>Open in browser</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
 
-        {disclaimer ? (
+        {/* {disclaimer ? (
           <View style={styles.metaStrip}>
             <Text style={styles.metaText}>{disclaimer}</Text>
           </View>
-        ) : null}
+        ) : null} */}
 
         {mapSwitchOptions && mapSwitchOptions.length > 1 ? (
           <ScrollView
@@ -928,7 +929,7 @@ const PalworldMapModal: React.FC<PalworldMapModalProps> = ({
                   setHasError(true);
                   setIsLoading(false);
                 }}
-                onShouldStartLoadWithRequest={(request) => {
+                onShouldStartLoadWithRequest={(request: import("react-native-webview").ShouldStartLoadRequest) => {
                   if (request.url.startsWith("about:")) return false;
 
                   try {
@@ -954,7 +955,7 @@ const PalworldMapModal: React.FC<PalworldMapModalProps> = ({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 9999,
     elevation: 9999,
   },
@@ -1062,7 +1063,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#020617",
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 10,

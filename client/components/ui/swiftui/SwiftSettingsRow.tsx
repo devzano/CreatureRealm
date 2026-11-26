@@ -4,7 +4,7 @@ import {
   HStack,
   Text,
   Spacer,
-  Switch,
+  Toggle,
   Image,
   Button,
   ImageProps,
@@ -13,6 +13,8 @@ import {
   frame,
   background,
   clipShape,
+  foregroundStyle,
+  font,
 } from '@expo/ui/swift-ui/modifiers';
 
 type SwiftSettingsRowBaseProps = {
@@ -58,14 +60,14 @@ export function SwiftSettingsRow(
       <Text>{title}</Text>
       <Spacer />
       {subtitle && (
-        <Text color="secondary" size={13}>
+        <Text modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), font({ size: 13 })]}>
           {subtitle}
         </Text>
       )}
       {props.type === 'toggle' ? (
-        <Switch
-          value={props.value}
-          onValueChange={props.onChange}
+        <Toggle
+          isOn={props.value}
+          onIsOnChange={props.onChange}
         />
       ) : null}
     </HStack>

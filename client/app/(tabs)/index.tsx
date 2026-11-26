@@ -1,12 +1,18 @@
 // client/app/(tabs)/index.tsx
 import React, { useState } from "react";
-import { View, Text, Pressable, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, Pressable, TouchableOpacity, ScrollView, useWindowDimensions } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useBannerClearance } from "@/lib/useBannerClearance";
 
 import PageWrapper from "@/components/PageWrapper";
 import PokemonHomeContent from "@/components/Pokemon/PokemonHomeContent";
 import PalworldHomeContent from "@/components/Palworld/PalworldHomeContent";
 import AnimalCrossingHomeContent from "@/components/AnimalCrossing/AnimalCrossingHomeContent";
+import DuoSplitView from "@/components/duo/DuoSplitView";
+import ACDetailPane from "@/components/duo/ACDetailPane";
+import { isDuoUnfoldedSize } from "@/lib/duoSplit";
+import PalworldPalDetailScreen from "@/components/Palworld/PalworldPalDetailScreen";
+import PokemonDetailScreen from "@/components/Pokemon/PokemonDetailScreen";
 import LiquidGlass from "@/components/ui/LiquidGlass";
 import RequestUniverseModal, { type UniverseRequestPayload } from "@/components/RequestUniverseModal";
 import GlassBadge from "@/components/ui/helpers/GlassBadge";
@@ -80,6 +86,12 @@ function GlassCardShell({ children, tintColor }: { children: React.ReactNode; ti
 }
 
 export default function GamesScreen() {
+  const { width, height } = useWindowDimensions();
+  // Two-column cards on wide screens — except the unfolded iPhone Duo held in portrait,
+  // where a single-column list reads better.
+  const isDuoUnfoldedPortrait = isDuoUnfoldedSize(width, height) && height > width;
+  const isWide = width >= 540 && !isDuoUnfoldedPortrait;
+  const bannerClearance = useBannerClearance();
   const [activeSeries, setActiveSeries] = useState<SeriesId | null>(null);
 
   const [isRequestOpen, setIsRequestOpen] = useState(false);
@@ -172,9 +184,12 @@ export default function GamesScreen() {
           </LiquidGlass>
         }
       >
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 16, paddingBottom: 28 }}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingTop: 16, paddingBottom: bannerClearance, flexDirection: isWide ? 'row' : 'column', flexWrap: isWide ? 'wrap' : 'nowrap', gap: isWide ? 12 : 0 }}
+        >
           {/* Pokémon Card */}
-          <Pressable onPress={() => setActiveSeries("pokemon")} className="mb-3">
+          <Pressable onPress={() => setActiveSeries("pokemon")} style={isWide ? { flex: 1, minWidth: 300 } : {}} className="mb-3">
             <GlassCardShell tintColor="rgba(239,68,68,0.07)">
               <View className="px-4 py-4">
                 <View className="flex-row items-center mb-3">
@@ -240,7 +255,7 @@ export default function GamesScreen() {
           </Pressable>
 
           {/* Palworld Card */}
-          <Pressable onPress={() => setActiveSeries("palworld")} className="mb-3">
+          <Pressable onPress={() => setActiveSeries("palworld")} style={isWide ? { flex: 1, minWidth: 300 } : {}} className="mb-3">
             <GlassCardShell tintColor="rgba(56,189,248,0.07)">
               <View className="px-4 py-4">
                 <View className="flex-row items-center mb-3">
@@ -306,7 +321,7 @@ export default function GamesScreen() {
           </Pressable>
 
           {/* Animal Crossing Card */}
-          <Pressable onPress={() => setActiveSeries("animal_crossing")} className="mb-3">
+          <Pressable onPress={() => setActiveSeries("animal_crossing")} style={isWide ? { flex: 1, minWidth: 300 } : {}} className="mb-3">
             <GlassCardShell tintColor="rgba(52,211,100,0.07)">
               <View className="px-4 py-4">
                 <View className="flex-row items-center mb-3">
@@ -480,15 +495,27 @@ export default function GamesScreen() {
   }
 
   if (activeSeries === "pokemon") {
-    return <PokemonHomeContent onBackToCollections={() => setActiveSeries(null)} />;
+    return (
+      <DuoSplitView renderDetail={(sel) => <PokemonDetailScreen embeddedId={sel.id} />}>
+        <PokemonHomeContent onBackToCollections={() => setActiveSeries(null)} />
+      </DuoSplitView>
+    );
   }
 
   if (activeSeries === "palworld") {
-    return <PalworldHomeContent onBackToCollections={() => setActiveSeries(null)} />;
+    return (
+      <DuoSplitView renderDetail={(sel) => <PalworldPalDetailScreen embeddedId={sel.id} />}>
+        <PalworldHomeContent onBackToCollections={() => setActiveSeries(null)} />
+      </DuoSplitView>
+    );
   }
 
   if (activeSeries === "animal_crossing") {
-    return <AnimalCrossingHomeContent onBackToCollections={() => setActiveSeries(null)} />;
+    return (
+      <DuoSplitView renderDetail={(sel) => (sel.kind === "ac" ? <ACDetailPane route={sel.route} /> : null)}>
+        <AnimalCrossingHomeContent onBackToCollections={() => setActiveSeries(null)} />
+      </DuoSplitView>
+    );
   }
 
   return null;

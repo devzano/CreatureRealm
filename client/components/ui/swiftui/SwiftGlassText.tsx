@@ -6,6 +6,7 @@ import {
   padding,
   cornerRadius,
   background,
+  font,
 } from '@expo/ui/swift-ui/modifiers';
 
 type SwiftGlassTextProps = {
@@ -31,8 +32,8 @@ export function SwiftGlassText({
 
   return (
     <Text
-      size={size}
       modifiers={[
+        font({ size }),
         padding({ horizontal: 16, vertical: 8 }),
         cornerRadius(16),
         ...(hasTint ? [background(tintColor!)] : []),

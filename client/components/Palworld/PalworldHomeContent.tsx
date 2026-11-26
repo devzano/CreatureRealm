@@ -1,6 +1,7 @@
 // components/Palworld/PalworldHomeContent.tsx
 import React, { useEffect, useMemo, useRef, useState, useCallback, useDeferredValue } from "react";
-import { View, Text, Pressable, TextInput, ScrollView, ActivityIndicator } from "react-native";
+import { useBannerClearance } from "@/lib/useBannerClearance";
+import { View, Text, Pressable, TextInput, ScrollView, ActivityIndicator, type ScrollViewInstance } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import LiquidGlass from "../ui/LiquidGlass";
 import PageWrapper from "@/components/PageWrapper";
@@ -9,7 +10,7 @@ import PalworldBreedingCalculatorModal from "./PalworldBreedingCalculatorModal";
 import PalworldUpdatesSheet from "./PalworldUpdatesSheet";
 import { PalworldMapModal } from "./PalworldMap";
 
-import PaldeckGrid, { type PalDexFilter } from "@/components/Palworld/PaldeckGrid";
+import PaldeckGrid, { PaldeckFilterChips, type PalDexFilter } from "@/components/Palworld/PaldeckGrid";
 import PalworldItemsGrid from "@/components/Palworld/PalworldItemsGrid";
 import PalworldConstructionGrid, {
   type ConstructionCategoryKey,
@@ -119,13 +120,13 @@ type PaldbGuideConfig = {
 const PALDB_GUIDES: Record<PaldbGuideKey, PaldbGuideConfig> = {
   palpagosIslands: {
     title: "Palpagos Islands",
-    subtitle: "Palworld • PalDB.cc",
+    subtitle: "Palworld",
     url: "https://paldb.cc/en/Palpagos_Islands",
     disclaimer: "PalDB.cc guide embedded in Creature Realm. Use Open in browser if the page blocks embedded viewing.",
   },
   worldTree: {
     title: "The World Tree",
-    subtitle: "Palworld • PalDB.cc",
+    subtitle: "Palworld",
     url: "https://paldb.cc/en/The_World_Tree",
     disclaimer: "PalDB.cc guide embedded in Creature Realm. Use Open in browser if the page blocks embedded viewing.",
   },
@@ -301,7 +302,8 @@ function getConstructionGroupedRetryKeys(status: Record<ConstructionCategoryKey,
 }
 
 const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToCollections }) => {
-  const toolsScrollRef = useRef<ScrollView | null>(null);
+  const bannerClearance = useBannerClearance();
+  const toolsScrollRef = useRef<ScrollViewInstance | null>(null);
 
   const [activeTabUI, setActiveTabUI] = useState<ActiveTab>("dex");
   const [activeTabContent, setActiveTabContent] = useState<ActiveTab>("dex");
@@ -518,7 +520,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
       if (markDidLoad) setDidLoadItemsOnce(true);
     } catch (e) {
       console.warn("Failed to fetch paldb items:", e);
-      setItemsError("Failed to load Items from paldb.cc");
+      setItemsError("Failed to load Items");
     } finally {
       setItemsLoading(false);
     }
@@ -819,7 +821,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
       if (markDidLoad) setDidLoadUpgradesOnce(true);
     } catch (e) {
       console.warn("Failed to fetch paldb upgrades:", e);
-      setUpgradesError("Failed to load Upgrades from paldb.cc");
+      setUpgradesError("Failed to load Upgrades");
     } finally {
       setUpgradesLoading(false);
     }
@@ -838,7 +840,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
       if (markDidLoad) setDidLoadPaldbUpdatesOnce(true);
     } catch (e) {
       console.warn("Failed to fetch paldb home updates:", e);
-      setPaldbUpdatesError("Failed to load PalDB updates from paldb.cc");
+      setPaldbUpdatesError("Failed to load Updates");
     } finally {
       setPaldbUpdatesLoading(false);
     }
@@ -983,7 +985,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           setSelectedPaldbGuideKey("palpagosIslands");
         },
         title: "Palpagos Islands",
-        subtitle: "PalDB region guide and world overview.",
+        subtitle: "Region Guide and World Overview.",
         tagLabel: "Region",
         tagValue: "Palpagos • Islands",
         iconType: "mci",
@@ -993,7 +995,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         borderColorClass: "border-cyan-700/70",
         iconBgClass: "bg-cyan-500/15 border-cyan-500/50",
         infoIconName: "book-open-page-variant-outline",
-        infoText: "Browse Palpagos island data, locations, and related PalDB info.",
+        infoText: "Browse Palpagos island data, locations, and info.",
         badgeBgClass: "bg-cyan-500/15",
         badgeBorderClass: "border-cyan-500/60",
         badgeTextClass: "text-cyan-200",
@@ -1009,7 +1011,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           setSelectedPaldbGuideKey("worldTree");
         },
         title: "The World Tree",
-        subtitle: "PalDB guide for the World Tree region.",
+        subtitle: "Guide for the World Tree Region.",
         tagLabel: "Region",
         tagValue: "Palpagos • World Tree",
         iconType: "mci",
@@ -1019,7 +1021,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         borderColorClass: "border-emerald-700/70",
         iconBgClass: "bg-emerald-500/15 border-emerald-500/50",
         infoIconName: "book-open-page-variant-outline",
-        infoText: "Open the PalDB World Tree reference page.",
+        infoText: "Open World Tree reference page.",
         badgeBgClass: "bg-emerald-500/15",
         badgeBorderClass: "border-emerald-500/60",
         badgeTextClass: "text-emerald-200",
@@ -1073,7 +1075,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         borderColorClass: "border-amber-700/70",
         iconBgClass: "bg-amber-500/15 border-amber-500/50",
         infoIconName: "file-document-edit-outline",
-        infoText: paldbUpdates.versionChanges[0]?.title ?? "Latest version changes from paldb.cc",
+        infoText: paldbUpdates.versionChanges[0]?.title ?? "Latest Version Changes",
         badgeBgClass: "bg-amber-500/15",
         badgeBorderClass: "border-amber-500/60",
         badgeTextClass: "text-amber-200",
@@ -1098,38 +1100,38 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         borderColorClass: "border-yellow-700/70",
         iconBgClass: "bg-yellow-500/15 border-yellow-500/50",
         infoIconName: "new-box",
-        infoText: paldbUpdates.contentUpdates[0]?.title ?? "Major content drops from paldb.cc",
+        infoText: paldbUpdates.contentUpdates[0]?.title ?? "Major Content Drops",
         badgeBgClass: "bg-yellow-500/15",
         badgeBorderClass: "border-yellow-500/60",
         badgeTextClass: "text-yellow-200",
         poweredBy: "paldb.cc",
         badgeLabel: "WEB UPDATES",
       },
-      {
-        id: "palworld-patch-notes",
-        groupKey: "tools",
-        onPress: () => openPaldbCategory("patchNotes"),
-        title: "Patch Notes",
-        subtitle: "Recent patch updates, patch news, and post-release fixes.",
-        tagLabel: "Updates",
-        tagValue:
-          paldbUpdatesLoading && paldbUpdates.patchNotes.length === 0
-            ? "Syncing…"
-            : `${paldbUpdates.patchNotes.length} entries`,
-        iconType: "mci",
-        iconName: "newspaper-variant-outline",
-        iconColor: "#f97316",
-        iconSize: 22,
-        borderColorClass: "border-orange-700/70",
-        iconBgClass: "bg-orange-500/15 border-orange-500/50",
-        infoIconName: "wrench-cog-outline",
-        infoText: paldbUpdates.patchNotes[0]?.title ?? "Patch note archive from paldb.cc",
-        badgeBgClass: "bg-orange-500/15",
-        badgeBorderClass: "border-orange-500/60",
-        badgeTextClass: "text-orange-200",
-        poweredBy: "paldb.cc",
-        badgeLabel: "WEB UPDATES",
-      },
+      // {
+      //   id: "palworld-patch-notes",
+      //   groupKey: "tools",
+      //   onPress: () => openPaldbCategory("patchNotes"),
+      //   title: "Patch Notes",
+      //   subtitle: "Recent patch updates, patch news, and post-release fixes.",
+      //   tagLabel: "Updates",
+      //   tagValue:
+      //     paldbUpdatesLoading && paldbUpdates.patchNotes.length === 0
+      //       ? "Syncing…"
+      //       : `${paldbUpdates.patchNotes.length} entries`,
+      //   iconType: "mci",
+      //   iconName: "newspaper-variant-outline",
+      //   iconColor: "#f97316",
+      //   iconSize: 22,
+      //   borderColorClass: "border-orange-700/70",
+      //   iconBgClass: "bg-orange-500/15 border-orange-500/50",
+      //   infoIconName: "wrench-cog-outline",
+      //   infoText: paldbUpdates.patchNotes[0]?.title ?? "Patch Note",
+      //   badgeBgClass: "bg-orange-500/15",
+      //   badgeBorderClass: "border-orange-500/60",
+      //   badgeTextClass: "text-orange-200",
+      //   poweredBy: "paldb.cc",
+      //   badgeLabel: "WEB UPDATES",
+      // },
     ],
     [openPaldbCategory, paldbUpdates, paldbUpdatesLoading]
   );
@@ -1258,7 +1260,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
   const constructionErrorCount = constructionStatusEntries.filter(({ status }) => !!status.error).length;
   const constructionError =
     constructionErrorCount === CONSTRUCTION_LOAD_KEYS.length && constructionAreEmpty
-      ? "Failed to load Building Items from paldb.cc"
+      ? "Failed to load Building Items"
       : null;
 
   const upgradesAreEmpty =
@@ -1287,6 +1289,11 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
         hideBackButton
         title={pageTitle}
         subtitle={pageSubtitle}
+        rail={
+          activeTabUI === "dex" ? (
+            <PaldeckFilterChips vertical dexFilter={dexFilter} onChangeDexFilter={setDexFilter} />
+          ) : undefined
+        }
         leftActions={
           <LiquidGlass
             glassEffectStyle="clear"
@@ -1306,7 +1313,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           </LiquidGlass>
         }
         rightActions={
-          <Pressable onPress={onBackToCollections} className="px-3 py-1 rounded-full bg-slate-900 border border-slate-700">
+          <Pressable onPress={onBackToCollections} hitSlop={{ top: 8, bottom: 16, left: 12, right: 12 }} accessibilityRole="button" className="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700">
             <Text className="text-[11px] text-slate-300 font-semibold">Change Collection</Text>
           </Pressable>
         }
@@ -1344,40 +1351,40 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           <View className="flex-row items-center rounded-full bg-slate-900/80 border border-slate-700 p-1 mt-2">
             <Pressable
               onPress={() => setTab("tools")}
-              className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTabUI === "tools" ? "bg-slate-800" : ""
+              className={`flex-1 rounded-full px-1.5 py-1.5 items-center justify-center ${activeTabUI === "tools" ? "bg-slate-800" : ""
                 }`}
             >
-              <Text className={`text-[11px] font-semibold ${activeTabUI === "tools" ? "text-slate-50" : "text-slate-400"}`}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} className={`text-[11px] font-semibold ${activeTabUI === "tools" ? "text-slate-50" : "text-slate-400"}`}>
                 Tools
               </Text>
             </Pressable>
 
             <Pressable
               onPress={() => setTab("items")}
-              className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTabUI === "items" ? "bg-slate-800" : ""
+              className={`flex-1 rounded-full px-1.5 py-1.5 items-center justify-center ${activeTabUI === "items" ? "bg-slate-800" : ""
                 }`}
             >
-              <Text className={`text-[11px] font-semibold ${activeTabUI === "items" ? "text-slate-50" : "text-slate-400"}`}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} className={`text-[11px] font-semibold ${activeTabUI === "items" ? "text-slate-50" : "text-slate-400"}`}>
                 Items
               </Text>
             </Pressable>
 
             <Pressable
               onPress={() => setTab("dex")}
-              className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTabUI === "dex" ? "bg-slate-800" : ""
+              className={`flex-1 rounded-full px-1.5 py-1.5 items-center justify-center ${activeTabUI === "dex" ? "bg-slate-800" : ""
                 }`}
             >
-              <Text className={`text-[11px] font-semibold ${activeTabUI === "dex" ? "text-slate-50" : "text-slate-400"}`}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} className={`text-[11px] font-semibold ${activeTabUI === "dex" ? "text-slate-50" : "text-slate-400"}`}>
                 Palpedia
               </Text>
             </Pressable>
 
             <Pressable
               onPress={() => setTab("construction")}
-              className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTabUI === "construction" ? "bg-slate-800" : ""
+              className={`flex-1 rounded-full px-1.5 py-1.5 items-center justify-center ${activeTabUI === "construction" ? "bg-slate-800" : ""
                 }`}
             >
-              <Text
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
                 className={`text-[11px] font-semibold ${activeTabUI === "construction" ? "text-slate-50" : "text-slate-400"
                   }`}
               >
@@ -1387,10 +1394,10 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
 
             <Pressable
               onPress={() => setTab("upgrades")}
-              className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTabUI === "upgrades" ? "bg-slate-800" : ""
+              className={`flex-1 rounded-full px-1.5 py-1.5 items-center justify-center ${activeTabUI === "upgrades" ? "bg-slate-800" : ""
                 }`}
             >
-              <Text className={`text-[11px] font-semibold ${activeTabUI === "upgrades" ? "text-slate-50" : "text-slate-400"}`}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} className={`text-[11px] font-semibold ${activeTabUI === "upgrades" ? "text-slate-50" : "text-slate-400"}`}>
                 Upgrades
               </Text>
             </Pressable>
@@ -1402,7 +1409,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
             <View className="flex-1" style={{ position: "relative" }}>
               <ScrollView
                 ref={toolsScrollRef}
-                contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 70 }}
+                contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: bannerClearance }}
                 keyboardShouldPersistTaps="handled"
               >
                 <View className="w-full">
@@ -1633,7 +1640,7 @@ const PalworldHomeContent: React.FC<PalworldHomeContentProps> = ({ onBackToColle
           url={selectedPaldbGuide.url}
           disclaimer={selectedPaldbGuide.disclaimer}
           allowedHostnames={["paldb.cc", "www.paldb.cc", "cdn.paldb.cc"]}
-          loadingLabel="Loading PalDB guide..."
+          loadingLabel="Loading Guide..."
           mapOnly
           mapSwitchOptions={selectedPaldbGuide.mapSwitchOptions}
         />

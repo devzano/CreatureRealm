@@ -120,9 +120,9 @@ const MapCard: React.FC<MapCardProps> = ({
                 {badgeLabel}
               </Text>
             </View>
-            <Text className="text-[10px] text-slate-500">
+            {/* <Text className="text-[10px] text-slate-500">
               Powered by {poweredBy}
-            </Text>
+            </Text> */}
           </View>
         </View>
       </View>

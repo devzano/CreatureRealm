@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { WebView } from "react-native-webview";
-import type { WebView as WebViewType } from "react-native-webview";
+import type { WebViewRef } from "react-native-webview";
 import * as WebBrowser from "expo-web-browser";
 
 type EventWebModalProps = {
@@ -30,7 +30,7 @@ const EventWebModal: React.FC<EventWebModalProps> = ({
   url,
 }) => {
   const insets = useSafeAreaInsets();
-  const webViewRef = useRef<WebViewType | null>(null);
+  const webViewRef = useRef<WebViewRef | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -66,7 +66,7 @@ const EventWebModal: React.FC<EventWebModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <View style={[styles.container, { paddingTop: insets.top || 12, paddingBottom: insets.bottom || 12 }]}>
+      <View style={[styles.container, { paddingTop: insets.top || 12, paddingBottom: insets.bottom || 12, paddingRight: insets.right }]}>
         {/* Header */}
         <View style={styles.header}>
           <Pressable onPress={onClose} style={styles.iconButton} hitSlop={10}>
@@ -130,10 +130,10 @@ const EventWebModal: React.FC<EventWebModalProps> = ({
                   setHasError(true);
                   setIsLoading(false);
                 }}
-                onNavigationStateChange={(nav) => {
+                onNavigationStateChange={(nav: import("react-native-webview").WebViewNavigation) => {
                   if (nav?.url) setCurrentUrl(nav.url);
                 }}
-                onShouldStartLoadWithRequest={(request) => {
+                onShouldStartLoadWithRequest={(request: import("react-native-webview").ShouldStartLoadRequest) => {
                   // block about:
                   if (request.url.startsWith("about:")) return false;
 
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 10,

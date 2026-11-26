@@ -179,7 +179,7 @@ export function RecipeSection({
 
   const MAX_VISIBLE = 5;
   const isScrollable = rows.length > MAX_VISIBLE;
-  const visible = isScrollable ? rows.slice(0, MAX_VISIBLE) : rows;
+  const visible = rows;
   const MAX_SCROLL_HEIGHT = 420;
 
   const content = (

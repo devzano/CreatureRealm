@@ -426,40 +426,51 @@ function parseMaterialsCell(tdHtml: string): DetailIngredient[] {
 
   const out: DetailIngredient[] = [];
 
-  const spans = captureAll(src, /<span>([\s\S]*?)<\/span>/i).map((m) => m[1] ?? "");
+  const anchorMatches = Array.from(src.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi));
+
+  for (let i = 0; i < anchorMatches.length; i += 1) {
+    const match = anchorMatches[i];
+    const attrs = match[1] ?? "";
+    const inner = match[2] ?? "";
+    if (!/\bitemname\b/i.test(attrs)) continue;
+
+    const href = firstMatch(attrs, /\bhref="([^"]+)"/i) ?? firstMatch(attrs, /\bhref='([^']+)'/i) ?? null;
+    if (!href) continue;
+
+    const fullAnchor = match[0] ?? "";
+    const anchorEnd = (match.index ?? 0) + fullAnchor.length;
+    const nextAnchorStart = anchorMatches[i + 1]?.index ?? src.length;
+    const trailing = src.slice(anchorEnd, nextAnchorStart);
+    const chunk = `${fullAnchor}${trailing}`;
+
+    const icon =
+      firstMatch(inner, /<img\b[^>]*\bsrc="([^"]+)"/i) ?? firstMatch(inner, /<img\b[^>]*\bsrc='([^']+)'/i) ?? null;
+
+    const name =
+      firstMatch(fullAnchor, /<\/img>\s*([^<]+?)\s*<\/a>/i) ??
+      firstMatch(fullAnchor, /\/>\s*([^<]+?)\s*<\/a>/i) ??
+      cleanKey(htmlToText(inner));
+
+    const qtyText =
+      firstMatch(chunk, /<small\b[^>]*class="itemQuantity"[^>]*>\s*([^<]+?)\s*<\/small>/i) ??
+      firstMatch(chunk, /<small\b[^>]*class='itemQuantity'[^>]*>\s*([^<]+?)\s*<\/small>/i) ??
+      null;
+
+    const { qty, raw } = parseQtyText(qtyText);
+
+    out.push({
+      slug: cleanKey(href),
+      name: cleanKey(name || href),
+      iconUrl: icon ? absUrl(icon) : null,
+      qty,
+      qtyText: raw,
+    });
+  }
+
+  const spans = captureAll(src, /<span\b[^>]*>([\s\S]*?)<\/span>/i).map((m) => m[1] ?? "");
 
   for (const span of spans) {
-    const hasLink = /\bitemname\b/i.test(span) && /\bhref=/i.test(span);
-
-    if (hasLink) {
-      const href = firstMatch(span, /\bhref="([^"]+)"/i) ?? firstMatch(span, /\bhref='([^']+)'/i) ?? null;
-
-      const icon =
-        firstMatch(span, /<img\b[^>]*\bsrc="([^"]+)"/i) ?? firstMatch(span, /<img\b[^>]*\bsrc='([^']+)'/i) ?? null;
-
-      const name =
-        firstMatch(span, /<\/img>\s*([^<]+?)\s*<\/a>/i) ??
-        firstMatch(span, /\/>\s*([^<]+?)\s*<\/a>/i) ??
-        cleanKey(htmlToText(span));
-
-      const qtyText =
-        firstMatch(span, /<small\b[^>]*class="itemQuantity"[^>]*>\s*([^<]+?)\s*<\/small>/i) ??
-        firstMatch(span, /<small\b[^>]*class='itemQuantity'[^>]*>\s*([^<]+?)\s*<\/small>/i) ??
-        null;
-
-      const { qty, raw } = parseQtyText(qtyText);
-
-      if (href) {
-        out.push({
-          slug: cleanKey(href),
-          name: cleanKey(name || href),
-          iconUrl: icon ? absUrl(icon) : null,
-          qty,
-          qtyText: raw,
-        });
-      }
-      continue;
-    }
+    if (/\bitemname\b/i.test(span) && /\bhref=/i.test(span)) continue;
 
     // Work icon row (PalDB uses a special icon in materials list)
     const workIcon =

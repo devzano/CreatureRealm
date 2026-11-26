@@ -1052,7 +1052,7 @@ export function parsePalDetailHtml(html: string, slug: string): PalDetail {
   const psLeftLv = firstMatch(html, /Partner Skill[\s\S]*?<\/span>\s*Lv\.?\s*([0-9]+)/i);
   const psCardTitle = firstMatch(
     html,
-    /<h5[^>]*>\s*<span>\s*Partner Skill\s*<\/span>\s*:\s*([^<]+)\s*<\/h5>/i
+    /<h5[^>]*>\s*<span\b[^>]*>\s*Partner Skill\s*<\/span>\s*:\s*([^<]+)\s*<\/h5>/i
   );
 
   partnerSkillName = cleanKey(psCardTitle ?? psLeftName ?? "") || undefined;

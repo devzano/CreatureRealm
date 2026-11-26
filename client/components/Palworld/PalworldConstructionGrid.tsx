@@ -1,6 +1,6 @@
 // components/Palworld/PalworldConstructionGrid.tsx
 import React, { useMemo } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import PalworldDashboardGrid, { type DashboardCategory } from "@/components/Palworld/PalworldDashboardGrid";
 import { usePalworldDashboardOrderStore } from "@/store/palworldDashboardOrderStore";
@@ -244,6 +244,9 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
   onLoadSection,
   onRetryCategory,
 }) => {
+  const { width } = useWindowDimensions();
+  const cols3 = width >= 540 ? 4 : 3;
+  const cols2 = width >= 540 ? 3 : 2;
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
   const filteredStorage = useMemo(
@@ -566,7 +569,7 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
                 items={filteredExpeditionStation}
                 fetchDetail={fetchExpeditionStationDetail}
                 typeLabel="Pal Station"
-                numColumns={2}
+                numColumns={cols2}
                 emptyText="No expedition station data found. Try a different search."
               />
             </SubsectionBlock>
@@ -578,7 +581,7 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
               status={combineStatuses(categoryStatus, ["palExpeditions"])}
               onRetry={onRetryCategory ? () => onRetryCategory("palExpeditions") : undefined}
             >
-              <PalExpeditionsGrid items={filteredPalExpeditions} numColumns={2} emptyText="No expedition routes found. Try a different search." />
+              <PalExpeditionsGrid items={filteredPalExpeditions} numColumns={cols2} emptyText="No expedition routes found. Try a different search." />
             </SubsectionBlock>
             <SubsectionBlock
               title="Fishing Pond"
@@ -592,7 +595,7 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
                 items={filteredFishingPond}
                 fetchDetail={fetchFishingPondDetail}
                 typeLabel="Fishing"
-                numColumns={2}
+                numColumns={cols2}
                 emptyText="No fishing pond data found. Try a different search."
               />
             </SubsectionBlock>
@@ -604,7 +607,7 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
               status={combineStatuses(categoryStatus, ["fishingShadows"])}
               onRetry={onRetryCategory ? () => onRetryCategory("fishingShadows") : undefined}
             >
-              <FishingShadowsGrid items={filteredFishingShadows} numColumns={3} emptyText="No fishing shadow data found. Try a different search." />
+              <FishingShadowsGrid items={filteredFishingShadows} numColumns={cols3} emptyText="No fishing shadow data found. Try a different search." />
             </SubsectionBlock>
           </View>
         ),
@@ -626,10 +629,10 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
         render: () => (
           <View>
             <SubsectionBlock title="Defenses" shown={filteredDefenses.length} total={defenses?.length ?? 0} status={defensesStatus} onRetry={onRetryCategory ? () => onRetryCategory("defenses") : undefined}>
-              <DefensesGrid items={filteredDefenses as any} numColumns={3} emptyText="No defenses found. Try a different search." />
+              <DefensesGrid items={filteredDefenses as any} numColumns={cols3} emptyText="No defenses found. Try a different search." />
             </SubsectionBlock>
             <SubsectionBlock title="Lighting" shown={filteredLighting.length} total={lighting?.length ?? 0} status={lightingStatus} onRetry={onRetryCategory ? () => onRetryCategory("lighting") : undefined}>
-              <LightingGrid items={filteredLighting as any} numColumns={3} emptyText="No lighting found. Try a different search." />
+              <LightingGrid items={filteredLighting as any} numColumns={cols3} emptyText="No lighting found. Try a different search." />
             </SubsectionBlock>
           </View>
         ),
@@ -651,10 +654,10 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
         render: () => (
           <View>
             <SubsectionBlock title="Production" shown={filteredProduction.length} total={production?.length ?? 0} status={productionStatus} onRetry={onRetryCategory ? () => onRetryCategory("production") : undefined}>
-              <ProductionGrid items={filteredProduction as any} numColumns={3} emptyText="No production found. Try a different search." />
+              <ProductionGrid items={filteredProduction as any} numColumns={cols3} emptyText="No production found. Try a different search." />
             </SubsectionBlock>
             <SubsectionBlock title="Pal Facilities" shown={filteredPalConstruction.length} total={palConstruction?.length ?? 0} status={palStatus} onRetry={onRetryCategory ? () => onRetryCategory("palConstruction") : undefined}>
-              <PalGrid items={filteredPalConstruction as any} numColumns={3} emptyText="No pal construction found. Try a different search." />
+              <PalGrid items={filteredPalConstruction as any} numColumns={cols3} emptyText="No pal construction found. Try a different search." />
             </SubsectionBlock>
           </View>
         ),
@@ -676,10 +679,10 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
         render: () => (
           <View>
             <SubsectionBlock title="Food" shown={filteredFood.length} total={food?.length ?? 0} status={foodStatus} onRetry={onRetryCategory ? () => onRetryCategory("food") : undefined}>
-              <FoodGrid items={filteredFood as any} numColumns={3} emptyText="No food found. Try a different search." />
+              <FoodGrid items={filteredFood as any} numColumns={cols3} emptyText="No food found. Try a different search." />
             </SubsectionBlock>
             <SubsectionBlock title="Infrastructure" shown={filteredInfrastructure.length} total={infrastructure?.length ?? 0} status={infrastructureStatus} onRetry={onRetryCategory ? () => onRetryCategory("infrastructure") : undefined}>
-              <InfrastructureGrid items={filteredInfrastructure as any} numColumns={3} emptyText="No infrastructure found. Try a different search." />
+              <InfrastructureGrid items={filteredInfrastructure as any} numColumns={cols3} emptyText="No infrastructure found. Try a different search." />
             </SubsectionBlock>
           </View>
         ),
@@ -701,10 +704,10 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
         render: () => (
           <View>
             <SubsectionBlock title="Furniture" shown={filteredFurniture.length} total={furniture?.length ?? 0} status={furnitureStatus} onRetry={onRetryCategory ? () => onRetryCategory("furniture") : undefined}>
-              <FurnitureGrid items={filteredFurniture as any} numColumns={3} emptyText="No furniture found. Try a different search." />
+              <FurnitureGrid items={filteredFurniture as any} numColumns={cols3} emptyText="No furniture found. Try a different search." />
             </SubsectionBlock>
             <SubsectionBlock title="Other" shown={filteredOther.length} total={otherConstruction?.length ?? 0} status={otherStatus} onRetry={onRetryCategory ? () => onRetryCategory("other") : undefined}>
-              <OtherGrid items={filteredOther as any} numColumns={3} emptyText="No other construction found. Try a different search." />
+              <OtherGrid items={filteredOther as any} numColumns={cols3} emptyText="No other construction found. Try a different search." />
             </SubsectionBlock>
           </View>
         ),
@@ -726,10 +729,10 @@ const PalworldConstructionGrid: React.FC<PalworldConstructionGridProps> = ({
         render: () => (
           <View>
             <SubsectionBlock title="Storage" shown={filteredStorage.length} total={storage?.length ?? 0} status={storageStatus} onRetry={onRetryCategory ? () => onRetryCategory("storage") : undefined}>
-              <StorageGrid items={filteredStorage as any} numColumns={3} emptyText="No storage found. Try a different search." />
+              <StorageGrid items={filteredStorage as any} numColumns={cols3} emptyText="No storage found. Try a different search." />
             </SubsectionBlock>
             <SubsectionBlock title="Foundations" shown={filteredFoundations.length} total={foundations?.length ?? 0} status={foundationsStatus} onRetry={onRetryCategory ? () => onRetryCategory("foundations") : undefined}>
-              <FoundationGrid items={filteredFoundations as any} numColumns={3} emptyText="No foundations found. Try a different search." />
+              <FoundationGrid items={filteredFoundations as any} numColumns={cols3} emptyText="No foundations found. Try a different search." />
             </SubsectionBlock>
           </View>
         ),

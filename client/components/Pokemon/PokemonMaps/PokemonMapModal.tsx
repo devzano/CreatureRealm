@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { WebView } from "react-native-webview";
-import type { WebView as WebViewType, WebViewMessageEvent } from "react-native-webview";
+import type { WebViewRef } from "react-native-webview";
 import * as WebBrowser from "expo-web-browser";
 import { useUiOverlayStore } from "@/store/uiOverlayStore";
 import { FULLSCREEN_HACK_JS, MAP_CONTROL_HELPERS_JS, buildCRMapScript } from "@/lib/maps/mapScripts";
@@ -56,7 +56,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
   const insets = useSafeAreaInsets();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-  const webViewRef = useRef<WebViewType | null>(null);
+  const webViewRef = useRef<WebViewRef | null>(null);
 
   const [mapState, setMapState] = useState<MapState>({
     hideAll: false,
@@ -108,7 +108,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
   };
   const bottomPadding = Math.max(insets.bottom || 12, 88);
 
-  const handleMessage = (event: WebViewMessageEvent) => {
+  const handleMessage = (event: import("react-native-webview").WebViewMessageEvent) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
       if (data?.type === "GG_MAP_STATE" && data?.payload) {
@@ -334,6 +334,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
           {
             paddingTop: insets.top || 12,
             paddingBottom: bottomPadding,
+            paddingRight: insets.right,
           },
         ]}
       >
@@ -355,22 +356,22 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
             </View>
           </View>
 
-          <TouchableOpacity
+          {/* <TouchableOpacity
             onPress={handleOpenInBrowser}
             style={styles.secondaryButton}
           >
             <MaterialIcons name="open-in-new" size={18} color="#E5E7EB" />
             <Text style={styles.secondaryButtonText}>Open in browser</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
 
         {/* Disclaimer strip */}
-        <View style={styles.metaStrip}>
+        {/* <View style={styles.metaStrip}>
           <Text style={styles.metaText}>
             {disclaimer ||
               "Interactive map powered by GamerGuides.com — embedded view focuses on this map section."}
           </Text>
-        </View>
+        </View> */}
 
         {/* Horizontal control bars */}
         <View style={styles.controlsWrapper}>
@@ -508,7 +509,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
                   setHasError(true);
                   setIsLoading(false);
                 }}
-                onShouldStartLoadWithRequest={(request) => {
+                onShouldStartLoadWithRequest={(request: import("react-native-webview").ShouldStartLoadRequest) => {
                   if (request.url.startsWith("about:")) return false;
 
                   try {
@@ -539,7 +540,7 @@ const PokemonMapModal: React.FC<PokemonMapModalProps> = ({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 9999,
     elevation: 9999,
   },
@@ -657,7 +658,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 10,

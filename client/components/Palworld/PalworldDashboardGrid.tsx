@@ -1,9 +1,10 @@
 // components/Palworld/PalworldDashboardGrid.tsx
 import React, { useCallback, useMemo, useRef, useState, useEffect } from "react";
-import { View, Text, ScrollView, Pressable, LayoutChangeEvent, Modal, TextInput, ActivityIndicator } from "react-native";
+import { useBannerClearance } from "@/lib/useBannerClearance";
+import { View, Text, ScrollView, Pressable, LayoutChangeEvent, Modal, TextInput, ActivityIndicator, type ScrollViewInstance } from "react-native";
 
 export type DashboardRenderCtx = {
-  scrollRef: React.RefObject<ScrollView | null>;
+  scrollRef: React.RefObject<ScrollViewInstance | null>;
   scrollTo: (y: number, animated?: boolean) => void;
 
   getLocalSearch: (key: string) => string;
@@ -86,6 +87,7 @@ export type PalworldDashboardGridProps<K extends string> = {
 };
 
 export default function PalworldDashboardGrid<K extends string>(props: PalworldDashboardGridProps<K>) {
+  const bannerClearance = useBannerClearance();
   const {
     search,
     totalShown,
@@ -109,7 +111,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
 
   const normalizedSearch = (search ?? "").trim().toLowerCase();
 
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const headerHRef = useRef(0);
 
   const scrollTo = useCallback((y: number, animated: boolean = true) => {
@@ -343,7 +345,7 @@ export default function PalworldDashboardGrid<K extends string>(props: PalworldD
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 44 }}
+        contentContainerStyle={{ paddingBottom: bannerClearance }}
         keyboardShouldPersistTaps="handled"
         stickyHeaderIndices={[0]}
       >

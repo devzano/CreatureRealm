@@ -1,12 +1,13 @@
 // components/AnimalCrossing/ACPhotosGrid.tsx
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useAcSelectedCardStyle, useOpenAcDetail } from "@/lib/duoSplit";
 import { View, Text, ActivityIndicator, Pressable } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
 
 import { fetchPhotoByName, fetchPhotoNames, type NookipediaPhotoItem } from "@/lib/animalCrossing/nookipediaPhotos";
-import ACGridWrapper from "@/components/AnimalCrossing/ACGridWrapper";
+import ACGridWrapper, { useACTileWidthStyle } from "@/components/AnimalCrossing/ACGridWrapper";
 import { useACNameDetailGrid } from "@/lib/animalCrossing/useACNameDetailGrid";
 import { useAnimalCrossingCollectionStore, acMakeKey } from "@/store/animalCrossingCollectionStore";
 import LocalIcon from "@/components/LocalIcon";
@@ -63,6 +64,9 @@ type PhotoTileProps = {
 
 const PhotoTile: React.FC<PhotoTileProps> = React.memo(
   ({ name, detail, usedThumb, isDetailLoading, onNeedFallbackThumb }) => {
+    const tileWidthStyle = useACTileWidthStyle();
+    const openAcDetail = useOpenAcDetail();
+    const selectedCardStyle = useAcSelectedCardStyle("photo", name);
     const router = useRouter();
 
     const key = useMemo(() => acMakeKey("photo", name), [name]);
@@ -91,10 +95,7 @@ const PhotoTile: React.FC<PhotoTileProps> = React.memo(
     }, [currentUri]);
 
     const goDetails = useCallback(() => {
-      router.push({
-        pathname: "/photo/[id]",
-        params: { id: encodeURIComponent(name) },
-      } as any);
+      openAcDetail("photo", encodeURIComponent(name));
     }, [router, name]);
 
     const handleImageError = useCallback(async () => {
@@ -117,8 +118,8 @@ const PhotoTile: React.FC<PhotoTileProps> = React.memo(
     const category = detail?.category ? String((detail as any).category) : "Photo";
 
     return (
-      <View className="w-1/3 p-1">
-        <View className="rounded-3xl p-3 border mb-1 bg-slate-900/80 border-slate-700 items-center">
+      <View className="p-1" style={tileWidthStyle}>
+        <View className="rounded-3xl p-3 border mb-1 bg-slate-900/80 border-slate-700 items-center" style={selectedCardStyle}>
           <Pressable onPress={goDetails} className="items-center">
             <View style={{ width: 60, height: 60, alignItems: "center", justifyContent: "center" }}>
               {currentUri ? (
