@@ -5,8 +5,10 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 
 import PageWrapper from "@/components/PageWrapper";
+import { useBannerClearance } from "@/lib/useBannerClearance";
 import BottomSheetModal from "@/components/ui/BottomSheetModal";
 import PokemonTCGDigitalContent from "@/components/Pokemon/PokemonTCGDigitalContent";
+import PokemonTCGCardScanner from "@/components/Pokemon/PokemonTCGCardScanner";
 import AppImages from "@/constants/images";
 import {
   fetchPokemonTCGCard,
@@ -328,7 +330,23 @@ function getRarityBreakdown(cards: PokemonTCGCard[], entries: Record<string, Pok
   });
 }
 
-export default function PokemonTCGContent() {
+/** Wrapper used when the TCG view is a tab inside the Pokémon home instead of its own page. */
+function EmbeddedWrapper({ children }: { children?: React.ReactNode }) {
+  return <View style={{ flex: 1 }}>{children}</View>;
+}
+
+type PokemonTCGContentProps = {
+  /** Render without its own page header/back button (the Pokémon home's "Cards" tab). */
+  embedded?: boolean;
+};
+
+export default function PokemonTCGContent({ embedded = false }: PokemonTCGContentProps = {}) {
+  const bannerClearance = useBannerClearance();
+  const bottomPadding = embedded ? bannerClearance : 30;
+  const Wrapper = (embedded ? EmbeddedWrapper : PageWrapper) as React.ComponentType<any>;
+  const [setsReloadKey, setSetsReloadKey] = useState(0);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<TCGMode>("physical");
   const [sets, setSets] = useState<PokemonTCGSet[]>([]);
   const [setsLoading, setSetsLoading] = useState(true);
@@ -380,7 +398,7 @@ export default function PokemonTCGContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setsReloadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -596,13 +614,13 @@ export default function PokemonTCGContent() {
   };
 
   return (
-    <PageWrapper
+    <Wrapper
       title="Pokemon TCG"
       subtitle="Physical sets, cards, and collection tracking."
       headerLayout="inline"
       backgroundColor="#020617"
     >
-      <View className="mt-4 mb-2 px-2">
+      <View className={`${embedded ? "mt-2" : "mt-4"} mb-2 px-2`}>
         <View className="flex-row items-center rounded-full bg-slate-900/80 border border-slate-700 p-1">
           <Pressable
             onPress={() => setMode("physical")}
@@ -623,6 +641,17 @@ export default function PokemonTCGContent() {
         </View>
       </View>
 
+      {scanNotice ? (
+        <Pressable
+          onPress={() => setScanNotice(null)}
+          className="mx-2 mb-3 flex-row items-center rounded-2xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-3"
+        >
+          <Ionicons name="checkmark-circle" size={18} color="#6ee7b7" />
+          <Text className="ml-2 flex-1 text-[12px] font-semibold text-emerald-100">{scanNotice}</Text>
+          <Feather name="x" size={14} color="#6ee7b7" />
+        </Pressable>
+      ) : null}
+
       {detailLoadError ? (
         <View className="mx-2 mb-3 rounded-3xl border border-rose-500/30 bg-rose-500/10 px-4 py-4">
           <Text className="text-sm font-semibold text-rose-200">Card unavailable</Text>
@@ -631,7 +660,7 @@ export default function PokemonTCGContent() {
       ) : null}
 
       {mode === "physical" ? (!selectedSet ? (
-        <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 30 }}>
+        <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: bottomPadding }}>
           <View className="mb-4">
             <View className="rounded-3xl border border-slate-800 bg-slate-950/80 px-4 py-4">
               <Text className="text-[16px] font-semibold text-slate-50">Physical Set Browser</Text>
@@ -643,6 +672,17 @@ export default function PokemonTCGContent() {
                 <StatCard label="Sets" value={sets.length} accent="rgba(51,65,85,0.9)" />
                 <StatCard label="Series" value={seriesOptions.length} accent="rgba(51,65,85,0.9)" />
               </View>
+
+              <Pressable
+                onPress={() => setScannerOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Scan a card"
+                className="mt-3 flex-row items-center justify-center rounded-2xl border border-sky-400/40 py-3"
+                style={{ backgroundColor: "rgba(14,165,233,0.14)" }}
+              >
+                <Ionicons name="scan-outline" size={18} color="#bae6fd" />
+                <Text className="ml-2 text-[13px] font-semibold text-sky-100">Scan a card</Text>
+              </Pressable>
             </View>
           </View>
 
@@ -671,6 +711,12 @@ export default function PokemonTCGContent() {
             <View className="rounded-3xl border border-rose-500/30 bg-rose-500/10 px-4 py-4">
               <Text className="text-sm font-semibold text-rose-200">TCG unavailable</Text>
               <Text className="mt-1 text-[12px] leading-5 text-rose-100/90">{setsError}</Text>
+              <Pressable
+                onPress={() => setSetsReloadKey((k) => k + 1)}
+                className="mt-3 self-start rounded-full border border-rose-400/40 bg-rose-500/15 px-3.5 py-1.5"
+              >
+                <Text className="text-[12px] font-semibold text-rose-100">Try Again</Text>
+              </Pressable>
             </View>
           ) : !filteredSets.length ? (
             <View className="mt-6 items-center">
@@ -778,7 +824,7 @@ export default function PokemonTCGContent() {
           )}
         </ScrollView>
       ) : (
-        <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 34 }}>
+        <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: bottomPadding + 4 }}>
           <View className="mb-3 flex-row items-center justify-between">
             <Pressable
               onPress={() => setSelectedSet(null)}
@@ -1072,7 +1118,10 @@ export default function PokemonTCGContent() {
           )}
         </ScrollView>
       )) : (
-        <PokemonTCGDigitalContent onOpenPhysicalCard={(cardId) => void openCardById(cardId)} />
+        <PokemonTCGDigitalContent
+          onOpenPhysicalCard={(cardId) => void openCardById(cardId)}
+          bottomPadding={bottomPadding + 4}
+        />
       )}
 
       <BottomSheetModal
@@ -1387,6 +1436,19 @@ export default function PokemonTCGContent() {
           </ScrollView>
         ) : null}
       </BottomSheetModal>
-    </PageWrapper>
+      {scannerOpen ? (
+      <PokemonTCGCardScanner
+        visible
+        onClose={() => setScannerOpen(false)}
+        onAdded={(card) => {
+          setScanNotice(`Added ${card.name} to ${card.set?.name ?? "your collection"}`);
+          setMode("physical");
+          // Jump to the set the card was added to.
+          const fullSet = sets.find((s) => s.id === card.set?.id);
+          if (fullSet) setSelectedSet(fullSet);
+        }}
+      />
+      ) : null}
+    </Wrapper>
   );
 }

@@ -12,6 +12,7 @@ import PokemonNationalDex, { type DexViewMode } from "@/components/Pokemon/Pokem
 import { games } from "@/lib/pokemon/gameFilters";
 import LiquidGlass from "../ui/LiquidGlass";
 
+import PokemonTCGContent from "@/components/Pokemon/PokemonTCGContent";
 import PokemonMapsTab, {
   PokemonMapsIndex,
   type PokemonMapKey,
@@ -19,7 +20,6 @@ import PokemonMapsTab, {
   type PokemonMapsTabHandle,
 } from "@/components/Pokemon/PokemonMapsTab";
 import PokemonMapsOverlay from "@/components/Pokemon/PokemonMapsOverlay";
-import AppImages from "@/constants/images";
 
 type PokemonHomeContentProps = {
   onBackToCollections: () => void;
@@ -27,7 +27,7 @@ type PokemonHomeContentProps = {
 
 const NATIONAL_VIEW_MODE: DexViewMode = "national";
 
-type ActiveTab = "dex" | "maps" | "games";
+type ActiveTab = "dex" | "maps" | "games" | "cards";
 type GameSectionKey = `gen-${number}` | "pokopia" | "tcg";
 
 function getGameSectionKey(game: (typeof games)[number]): GameSectionKey {
@@ -70,6 +70,8 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
         return "Interactive Maps";
       case "games":
         return "Game Pokédexes";
+      case "cards":
+        return "Pokémon TCG";
       default:
         return "Pokémon";
     }
@@ -83,6 +85,8 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
         return "Explore full region maps";
       case "games":
         return "Pick a specific game to view its in-game Pokédex and completion.";
+      case "cards":
+        return "Physical sets, digital packs, and your card collection.";
       default:
         return "";
     }
@@ -131,19 +135,11 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
       }));
   }, [filteredGames]);
 
-  const showTcgSection = true;
-
-  const gamesIndexSections = useMemo(() => {
-    const sections = generationSections.map((section) => section.sectionKey);
-    if (!showTcgSection) return sections;
-
-    const pokopiaIndex = sections.indexOf("pokopia");
-    if (pokopiaIndex === -1) {
-      return ["tcg", ...sections] as GameSectionKey[];
-    }
-
-    return [...sections.slice(0, pokopiaIndex + 1), "tcg", ...sections.slice(pokopiaIndex + 1)] as GameSectionKey[];
-  }, [generationSections, showTcgSection]);
+  // The TCG now lives in its own "Cards" tab, so the games index only lists game sections.
+  const gamesIndexSections = useMemo(
+    () => generationSections.map((section) => section.sectionKey) as GameSectionKey[],
+    [generationSections]
+  );
 
   const scrollToSection = (sectionKey: GameSectionKey) => {
     const y = sectionOffsetsRef.current[sectionKey];
@@ -221,8 +217,9 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
         </Pressable>
       }
     >
-      {/* Shared search bar */}
+      {/* Shared search bar (the Cards tab has its own set search) */}
       <View className="mt-4 mb-2">
+        {activeTab !== "cards" ? (
         <View className="flex-row items-center rounded-2xl bg-slate-900 px-3 py-2 border border-slate-800">
           <Feather name="search" size={18} color="#9CA3AF" />
           <TextInput
@@ -245,9 +242,10 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
             </Pressable>
           )}
         </View>
+        ) : null}
 
-        {/* Sub-tabs: Maps / Games / Dex */}
-        <View className="flex-row items-center rounded-full bg-slate-900/80 border border-slate-700 p-1 mt-2">
+        {/* Sub-tabs: Maps / Dex / Games / Cards */}
+        <View className={`flex-row items-center rounded-full bg-slate-900/80 border border-slate-700 p-1 ${activeTab === "cards" ? "" : "mt-2"}`}>
           <Pressable
             onPress={() => setActiveTab("maps")}
             className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTab === "maps" ? "bg-slate-800" : ""}`}
@@ -274,6 +272,15 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
               Games
             </Text>
           </Pressable>
+
+          <Pressable
+            onPress={() => setActiveTab("cards")}
+            className={`flex-1 rounded-full px-3 py-1.5 items-center justify-center ${activeTab === "cards" ? "bg-slate-800" : ""}`}
+          >
+            <Text className={`text-[11px] font-semibold ${activeTab === "cards" ? "text-slate-50" : "text-slate-400"}`}>
+              Cards
+            </Text>
+          </Pressable>
         </View>
       </View>
 
@@ -293,10 +300,10 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
             <View className="w-full">
               <View className="mt-1 mb-1 px-1" />
 
-              {filteredGames.length === 0 && !showTcgSection ? (
+              {filteredGames.length === 0 ? (
                 <View className="mt-6 items-center">
                   <Text className="text-sm text-slate-400 text-center px-4">
-                    No games match this search. Try searching by title, generation, short code, or TCG.
+                    No games match this search. Try searching by title, generation, or short code.
                   </Text>
                 </View>
               ) : (
@@ -423,143 +430,9 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
                         })}
                       </View>
 
-                      {showTcgSection && section.sectionKey === "pokopia" ? (
-                        <View
-                          key="tcg"
-                          onLayout={(e) => {
-                            sectionOffsetsRef.current.tcg = e.nativeEvent.layout.y;
-                          }}
-                          className="mb-2"
-                        >
-                          <View className="flex-row items-center mb-1 px-1 mt-2">
-                            <View className="w-1.5 h-5 rounded-full mr-2 bg-amber-400" />
-                            <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                              {getGameSectionLabel("tcg")}
-                            </Text>
-                          </View>
-
-                          <Pressable
-                            onPress={() => router.push("/tcg")}
-                            className="rounded-3xl bg-slate-950/80 border mb-3 overflow-hidden"
-                            style={{ borderColor: "#f59e0b" }}
-                          >
-                            <View className="flex-row items-center px-4 pt-3 pb-2">
-                              <ExpoImage
-                                source={AppImages.crPack}
-                                contentFit="cover"
-                                transition={120}
-                                style={{
-                                  width: 54,
-                                  height: 72,
-                                  borderRadius: 14,
-                                  marginRight: 12,
-                                  backgroundColor: "rgba(120,53,15,0.22)",
-                                  borderWidth: 1,
-                                  borderColor: "rgba(245,158,11,0.35)",
-                                }}
-                              />
-
-                              <View className="flex-1">
-                                <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                                  Physical/Digital Sets
-                                </Text>
-                                <Text className="text-[15px] font-semibold text-slate-50 mt-0.5">Pokemon TCG</Text>
-                                <Text className="text-[12px] text-slate-400 mt-0.5">
-                                  Browse official sets, filter cards, and track owned or wanted pulls.
-                                </Text>
-                              </View>
-
-                              <View className="items-end ml-3">
-                                <View className="flex-row items-center px-2.5 py-1 rounded-full bg-slate-950 border border-slate-700">
-                                  <Text className="text-[10px] font-semibold text-slate-200 mr-1">Open Cards</Text>
-                                  <Feather name="chevron-right" size={14} color="#E5E7EB" />
-                                </View>
-                                <Text className="text-[11px] text-slate-400 mt-1">Foundation</Text>
-                              </View>
-                            </View>
-
-                            <View className="px-4 pb-3 pt-1 border-t border-slate-800/80 bg-slate-950/80">
-                              <View className="flex-row flex-wrap mt-2 -mr-1">
-                                <View className="w-1.5 h-6 rounded-full mr-2 bg-amber-400" />
-                                {["Sets", "Cards", "Wanted", "Owned"].map((label) => (
-                                  <View
-                                    key={label}
-                                    className="px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700 mr-2 mt-1 flex-row items-center"
-                                  >
-                                    {label === "Wanted" ? (
-                                      <Feather name="heart" size={12} color="#fca5a5" />
-                                    ) : label === "Owned" ? (
-                                      <Feather name="check-circle" size={12} color="#86efac" />
-                                    ) : (
-                                      <Text className="text-[10px] text-slate-300">{label}</Text>
-                                    )}
-                                  </View>
-                                ))}
-                              </View>
-                            </View>
-                          </Pressable>
-                        </View>
-                      ) : null}
                     </React.Fragment>
                   ))}
 
-                  {showTcgSection && !generationSections.some((section) => section.sectionKey === "pokopia") ? (
-                    <View
-                      key="tcg-fallback"
-                      onLayout={(e) => {
-                        sectionOffsetsRef.current.tcg = e.nativeEvent.layout.y;
-                      }}
-                      className="mb-2"
-                    >
-                      <View className="flex-row items-center mb-1 px-1 mt-2">
-                        <View className="w-1.5 h-5 rounded-full mr-2 bg-amber-400" />
-                        <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                          {getGameSectionLabel("tcg")}
-                        </Text>
-                      </View>
-
-                      <Pressable
-                        onPress={() => router.push("/tcg")}
-                        className="rounded-3xl bg-slate-950/80 border mb-3 overflow-hidden"
-                        style={{ borderColor: "#f59e0b" }}
-                      >
-                        <View className="flex-row items-center px-4 pt-3 pb-2">
-                          <ExpoImage
-                            source={AppImages.crPack}
-                            contentFit="cover"
-                            transition={120}
-                            style={{
-                              width: 54,
-                              height: 72,
-                              borderRadius: 14,
-                              marginRight: 12,
-                              backgroundColor: "rgba(120,53,15,0.22)",
-                              borderWidth: 1,
-                              borderColor: "rgba(245,158,11,0.35)",
-                            }}
-                          />
-
-                          <View className="flex-1">
-                            <Text className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                              Physical/Digital Sets
-                            </Text>
-                            <Text className="text-[15px] font-semibold text-slate-50 mt-0.5">Pokemon TCG</Text>
-                            <Text className="text-[12px] text-slate-400 mt-0.5">
-                              Browse official sets, filter cards, and track owned or wanted pulls.
-                            </Text>
-                          </View>
-
-                          <View className="items-end ml-3">
-                            <View className="flex-row items-center px-2.5 py-1 rounded-full bg-slate-950 border border-slate-700">
-                              <Text className="text-[10px] font-semibold text-slate-200 mr-1">Open Cards</Text>
-                              <Feather name="chevron-right" size={14} color="#E5E7EB" />
-                            </View>
-                            <Text className="text-[11px] text-slate-400 mt-1">Foundation</Text>
-                          </View>
-                        </View>
-                      </Pressable>
-                    </View>
-                  ) : null}
                 </>
               )}
             </View>
@@ -573,6 +446,8 @@ const PokemonHomeContent: React.FC<PokemonHomeContentProps> = ({ onBackToCollect
           )}
         </View>
       )}
+
+      {activeTab === "cards" && <PokemonTCGContent embedded />}
 
       {activeTab === "dex" && (
         <View className="flex-1 mt-2">

@@ -118,7 +118,7 @@ function refreshProfileWindow(profile) {
   return { profile, didReset };
 }
 
-const UPSTREAM_ATTEMPTS = 3;
+const UPSTREAM_ATTEMPTS = 5;
 const UPSTREAM_TIMEOUT_MS = 20000;
 
 function isRetryableStatus(status) {

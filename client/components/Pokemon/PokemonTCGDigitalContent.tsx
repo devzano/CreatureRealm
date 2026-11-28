@@ -31,6 +31,8 @@ import AppImages from "@/constants/images";
 
 type PokemonTCGDigitalContentProps = {
   onOpenPhysicalCard?: (cardId: string) => void;
+  /** Bottom padding for the pack list (e.g. to clear the ad banner). */
+  bottomPadding?: number;
 };
 
 type RevealPhase = "sealed" | "ripping" | "revealing" | "summary";
@@ -172,7 +174,7 @@ const RIP_TOTAL = RIP_CUMULATIVE[RIP_CUMULATIVE.length - 1]!; // 550ms
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContentProps) {
-  const { onOpenPhysicalCard } = props;
+  const { onOpenPhysicalCard, bottomPadding = 34 } = props;
 
   // ── App state ──────────────────────────────────────────────────────
   const [deviceId, setDeviceId] = useState<string | null>(null);
@@ -192,6 +194,8 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
   const [revealIndex, setRevealIndex] = useState(0);
   const [packFrameIndex, setPackFrameIndex] = useState(0);
   const [isCurrentCardFlipped, setIsCurrentCardFlipped] = useState(false);
+  // True while a finger is on the sealed pack — stops the sheet from scrolling under the drag.
+  const [packDragging, setPackDragging] = useState(false);
 
   const syncDigitalInventory = usePokemonTCGCollectionStore((state) => state.syncDigitalInventory);
 
@@ -568,9 +572,14 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
   const sealedPackPanResponder = useMemo(
     () =>
       PanResponder.create({
+        // Claim the touch right away so a tap works and the sheet's ScrollView can't take the drag.
+        onStartShouldSetPanResponder: () => revealPhaseRef.current === "sealed",
         onMoveShouldSetPanResponder: (_, g) =>
           revealPhaseRef.current === "sealed" &&
           (Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => setPackDragging(true),
+        onPanResponderTerminate: () => setPackDragging(false),
 
         onPanResponderMove: (_, g) => {
           if (revealPhaseRef.current !== "sealed") return;
@@ -585,7 +594,14 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
         },
 
         onPanResponderRelease: (_, g) => {
+          setPackDragging(false);
           if (revealPhaseRef.current !== "sealed") return;
+
+          // A tap (barely moved) cracks the pack, as the hint promises
+          if (Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) {
+            beginRevealRef.current();
+            return;
+          }
 
           // Trigger rip on a strong swipe
           if (Math.abs(g.dx) > 68 || g.dy < -68 || Math.abs(g.vx) > 1.2 || g.vy < -1.2) {
@@ -731,7 +747,7 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
     <ScrollView
       className="flex-1"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 34 }}
+      contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: bottomPadding }}
     >
       {/* ── Stats card ─────────────────────────────────────────────── */}
       <View className="mt-4 rounded-3xl border border-slate-800 bg-slate-950/80 px-4 py-4">
@@ -835,7 +851,8 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
         </View>
       ) : (
         profile.packs.map((pack) => {
-          const disabled = !!openingPackId || (profile?.remainingToday ?? 0) < pack.unlockCost;
+          const outOfKeys = (profile?.remainingToday ?? 0) < pack.unlockCost;
+          const disabled = !!openingPackId || outOfKeys;
           const isOpening = openingPackId === pack.id;
           return (
             <View key={pack.id} className="mt-3 rounded-3xl border border-slate-800 bg-slate-950/80 overflow-hidden">
@@ -891,7 +908,7 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
                     }}
                   >
                     <Text className="text-[11px] font-semibold text-fuchsia-100">
-                      {isOpening ? "Preparing…" : disabled ? "No Keys" : "Get Pack"}
+                      {isOpening ? "Preparing…" : outOfKeys ? "No Keys" : "Get Pack"}
                     </Text>
                   </Pressable>
                 </View>
@@ -1093,7 +1110,11 @@ export default function PokemonTCGDigitalContent(props: PokemonTCGDigitalContent
 
             {/* ── SEALED ──────────────────────────────────────────────── */}
             {revealPhase === "sealed" && revealPack ? (
-              <ScrollView bounces={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
+              <ScrollView
+                bounces={false}
+                scrollEnabled={!packDragging}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+              >
                 {/* Pack logo */}
                 <View className="items-center mt-1 mb-2">
                   <ExpoImage

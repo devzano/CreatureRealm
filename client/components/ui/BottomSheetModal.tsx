@@ -112,8 +112,10 @@ const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
             setSheetHeight(e.nativeEvent.layout.height);
           }}
         >
+          {/* The sheet surface is not a control: interactive glass adds its own touch handling,
+              which swallowed taps on buttons inside the sheet (e.g. "Open Pack"). */}
           <LiquidGlass
-            interactive
+            interactive={false}
             glassEffectStyle="regular"
             tinted
             tintColor={sheetTint}

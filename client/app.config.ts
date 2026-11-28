@@ -98,6 +98,22 @@ const config: ExpoConfig = {
     "expo-font",
     "expo-web-browser",
     "expo-audio",
+    [
+      "expo-camera",
+      {
+        cameraPermission: "Allow CreatureRealm to use the camera to scan your Pokémon cards. Photos stay on your device.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "Allow CreatureRealm to read a photo of a Pokémon card so it can be added to your collection.",
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
     // "@react-native-google-signin/google-signin",
     // [
     //   "expo-splash-screen",
