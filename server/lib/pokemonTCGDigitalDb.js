@@ -22,6 +22,12 @@ const pool =
       })
     : null;
 
+// An idle client losing its connection (database restart, suspension, network blip) emits
+// 'error' on the pool. Without a listener Node treats it as unhandled and kills the server.
+pool?.on("error", (error) => {
+  console.warn("[pokemontcg-digital-db] Idle client error:", error?.message ?? error);
+});
+
 let schemaReadyPromise = null;
 
 function requirePool() {
@@ -32,7 +38,9 @@ function requirePool() {
   return pool;
 }
 
-async function ensureSchema(client = null) {
+// Runs once per process on its own pool connection — never inside a request's transaction,
+// where a later ROLLBACK would silently undo the CREATE TABLEs.
+async function ensureSchema() {
   if (schemaReadyPromise) {
     return schemaReadyPromise;
   }
@@ -80,23 +88,21 @@ async function ensureSchema(client = null) {
     `);
   };
 
-  if (client) {
-    schemaReadyPromise = runner(client);
-    return schemaReadyPromise;
-  }
-
-  const db = requirePool();
-  schemaReadyPromise = runner(db);
+  schemaReadyPromise = runner(requirePool()).catch((error) => {
+    // Forget the failure so the next request tries again (e.g. right after the DB resumes).
+    schemaReadyPromise = null;
+    throw error;
+  });
   return schemaReadyPromise;
 }
 
 export async function withDigitalProfileTransaction(fn) {
   const db = requirePool();
+  await ensureSchema();
   const client = await db.connect();
 
   try {
     await client.query("BEGIN");
-    await ensureSchema(client);
     const result = await fn(client);
     await client.query("COMMIT");
     return result;

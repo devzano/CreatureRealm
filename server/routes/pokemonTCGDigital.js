@@ -118,21 +118,64 @@ function refreshProfileWindow(profile) {
   return { profile, didReset };
 }
 
+const UPSTREAM_ATTEMPTS = 3;
+const UPSTREAM_TIMEOUT_MS = 20000;
+
+function isRetryableStatus(status) {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// api.pokemontcg.io intermittently answers 500/502, so retry transient failures with backoff.
 async function tcgFetch(pathname) {
   const apiKey = getApiKey();
-  const response = await fetch(`${POKEMON_TCG_BASE}${pathname}`, {
-    headers: {
-      Accept: "application/json",
-      "X-Api-Key": apiKey,
-    },
-  });
+  let lastError = null;
 
-  if (!response.ok) {
-    const body = await response.text().catch(() => "");
-    throw new Error(`Pokemon TCG upstream failed (${response.status}): ${body || response.statusText}`);
+  for (let attempt = 1; attempt <= UPSTREAM_ATTEMPTS; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(`${POKEMON_TCG_BASE}${pathname}`, {
+        headers: {
+          Accept: "application/json",
+          "X-Api-Key": apiKey,
+        },
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+    } catch (error) {
+      // Network error or timeout — worth another try.
+      lastError = error;
+    }
+
+    if (response?.ok) {
+      return response.json();
+    }
+
+    if (response) {
+      const body = await response.text().catch(() => "");
+      lastError = new Error(`Pokemon TCG upstream failed (${response.status}): ${body || response.statusText}`);
+      if (!isRetryableStatus(response.status)) throw lastError;
+    }
+
+    if (attempt < UPSTREAM_ATTEMPTS) {
+      await sleep(400 * attempt);
+    }
   }
 
-  return response.json();
+  throw lastError ?? new Error("Pokemon TCG upstream failed.");
+}
+
+/** Cache a pending request, but forget it if it fails so the next call retries. */
+function cachePromise(cache, key, factory) {
+  if (cache.has(key)) return cache.get(key);
+
+  const promise = factory().catch((error) => {
+    if (cache.get(key) === promise) cache.delete(key);
+    throw error;
+  });
+
+  cache.set(key, promise);
+  return promise;
 }
 
 async function fetchAllSets() {
@@ -154,21 +197,20 @@ async function fetchAllSets() {
     allSetsCache.ready = true;
     allSetsCache.sets = sets;
     return sets;
-  })();
+  })().catch((error) => {
+    // Don't keep a failed load around — the next request should try again.
+    allSetsCache.promise = null;
+    throw error;
+  });
 
   return allSetsCache.promise;
 }
 
 async function fetchSetById(setId) {
-  if (setCache.has(setId)) return setCache.get(setId);
-
-  const promise = (async () => {
+  return cachePromise(setCache, setId, async () => {
     const result = await tcgFetch(`/sets/${encodeURIComponent(setId)}`);
     return result.data;
-  })();
-
-  setCache.set(setId, promise);
-  return promise;
+  });
 }
 
 function packIdForSetId(setId) {
@@ -191,9 +233,7 @@ function buildPackConfig(set) {
 }
 
 async function fetchCardsForSet(setId) {
-  if (cardsBySetCache.has(setId)) return cardsBySetCache.get(setId);
-
-  const promise = (async () => {
+  return cachePromise(cardsBySetCache, setId, async () => {
     const cards = [];
     let page = 1;
 
@@ -211,10 +251,7 @@ async function fetchCardsForSet(setId) {
     }
 
     return cards;
-  })();
-
-  cardsBySetCache.set(setId, promise);
-  return promise;
+  });
 }
 
 function classifyRarity(card) {
